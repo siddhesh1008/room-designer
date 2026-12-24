@@ -1,0 +1,148 @@
+<div align="center">
+
+<img src="docs/room-night.webp" width="300" alt="A cosy 3D home office at night, lit by two lamps">
+
+# Room Designer
+
+**Design a room in 3D. Paste it into Home Assistant. Tap the lamps.**
+
+A drag-and-drop room builder that turns into a live Home Assistant dashboard<br>with one copy and paste. No add-ons, no custom cards, no image uploads.
+
+[Watch the demo](#see-it-in-action) &nbsp;·&nbsp; [Get started](#get-started) &nbsp;·&nbsp; [Add it to Home Assistant](#add-it-to-home-assistant) &nbsp;·&nbsp; [How it works](#how-it-works)
+
+</div>
+
+<br>
+
+## See it in action
+
+<div align="center">
+
+<a href="docs/demo.mp4"><img src="docs/demo.webp" width="100%" alt="Demo: an empty room is furnished by dragging, switched to night, connected to a light, copied as YAML and controlled in a Home Assistant dashboard"></a>
+
+<sub>From an empty room to a working dashboard in 33 seconds. The ending uses Home Assistant's official demo.</sub>
+
+<a href="docs/demo.mp4"><b>Open the full-quality video</b></a>
+
+</div>
+
+<br>
+
+## Three rooms to start from
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/room-day.webp" alt="Living room by day"></td>
+    <td width="33%"><img src="docs/room-dusk.webp" alt="Bedroom at dusk"></td>
+    <td width="33%"><img src="docs/room-night.webp" alt="Home office at night"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Living room</b><br><sub>by day</sub></td>
+    <td align="center"><b>Bedroom</b><br><sub>at dusk</sub></td>
+    <td align="center"><b>Home office</b><br><sub>at night</sub></td>
+  </tr>
+</table>
+
+Or begin with an empty room and make it yours:
+
+- **Furnish it.** Drag in 21 items, from sofas and beds to lamps, windows and sensors. Turn, recolour and duplicate them.
+- **Set the scene.** Change the size, wall colour, floor and viewing angle, and choose day, dusk or night.
+- **Light it.** Switch every lamp on and off as you design, and pick its light colour.
+- **Connect it.** Give a lamp its entity, such as `light.sofa_lamp`, and it becomes a button on your dashboard.
+- **Try it first.** Click through the finished card before you copy anything.
+
+<br>
+
+## Get started
+
+You need [Node.js](https://nodejs.org) 22 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Then open **http://localhost:5183**.
+
+<br>
+
+## Add it to Home Assistant
+
+1. Select a lamp, TV or sensor in your room and enter its **Home Assistant entity**.
+2. Choose **Copy YAML**.
+3. In Home Assistant, edit a dashboard and add a card. Open the **By card** tab and choose **Manual**.
+4. Replace the text there with your YAML, then save.
+
+> [!TIP]
+> Want the room to fill the screen? Choose **Whole dashboard** before copying, and paste it into the **Raw configuration editor** of a **new, empty dashboard**. It replaces everything already there.
+
+<br>
+
+## How it works
+
+Each light gets its own picture, containing only the glow it adds. Home Assistant's built-in [picture elements card](https://www.home-assistant.io/dashboards/picture-elements/) stacks the glows of the lights that are on.
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/layer-base.webp" alt="The room with its lamps off"></td>
+    <td width="25%"><img src="docs/layer-lamp-1.webp" alt="Only the light added by the first lamp, on black"></td>
+    <td width="25%"><img src="docs/layer-lamp-2.webp" alt="Only the light added by the second lamp, on black"></td>
+    <td width="25%"><img src="docs/layer-result.webp" alt="The room with both lamps on"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Room</b></td>
+    <td align="center"><b>+ one lamp</b></td>
+    <td align="center"><b>+ another</b></td>
+    <td align="center"><b>= your dashboard</b></td>
+  </tr>
+</table>
+
+Ten lights have 1,024 on and off combinations, but need only ten glow pictures. They are stored inside the YAML itself, so a typical room is one paste of about 200 KB.
+
+<br>
+
+## Shortcuts
+
+| Key | Action |
+| :-- | :-- |
+| <kbd>R</kbd> | Turn the selected item |
+| <kbd>D</kbd> | Duplicate it |
+| <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> | Move it in small steps |
+| <kbd>Delete</kbd> | Remove it |
+| <kbd>⌘ Z</kbd> / <kbd>Ctrl Z</kbd> | Undo (add <kbd>Shift</kbd> to redo) |
+| Double-click a lamp | Switch it on or off |
+| Drag the background | Change the viewing angle |
+
+<br>
+
+## Good to know
+
+- Lights show as on or off. Live brightness and colour changes don't appear in the picture.
+- Home Assistant won't save more than 4 MB at once. The export lowers its picture quality if it gets close.
+- Your design is saved in the browser you made it in.
+
+<details>
+<summary><b>For developers</b></summary>
+<br>
+
+Built with React, Three.js and TypeScript. All the furniture is drawn in code, so there are no 3D model files to license.
+
+| File | What it does |
+| :-- | :-- |
+| `src/model.ts` | Furniture catalogue, room rules and templates |
+| `src/scene/furniture.ts` | Furniture shapes |
+| `src/scene/engine.ts` | 3D view, dragging and picture export |
+| `src/export/yaml.ts` | YAML output and entity parsing |
+
+```bash
+npm test          # room and export tests
+npm run build     # static site in dist/
+```
+
+</details>
+
+<br>
+
+## License
+
+[MIT](LICENSE) © 2026 Siddhesh Salunkhe

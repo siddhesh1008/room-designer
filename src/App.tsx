@@ -1,0 +1,220 @@
+import { useEffect, useRef, useState } from 'react'
+import { ExportDialog } from './ExportDialog'
+import { isEntityId, parseEntities } from './export/yaml'
+import { CATALOG, LIMITS, TEMPLATES, TYPES, type FloorKind, type Item, type ItemType, type Mood } from './model'
+import { Engine } from './scene/engine'
+import { useStore } from './store'
+
+const GROUPS = [...new Set(TYPES.map((t) => CATALOG[t].group))]
+const WALLS = ['#e9e3d6', '#8fa79b', '#7f8fae', '#b9846a', '#c9a24f', '#5d6b73', '#a98a9d', '#3e4a5c']
+const COLORS = ['#f1ebdf', '#d9c7a8', '#c46f4b', '#d8a24a', '#5f7d78', '#7d8fb3', '#4d7f4f', '#7d4a4a', '#8a5f3f', '#33373f']
+const GLOWS: [string, string][] = [['Candle', '#ff9a45'], ['Warm white', '#ffc58a'], ['Neutral white', '#ffe3c0'], ['Cool white', '#dfeaff'], ['Blue', '#6f9bff'], ['Pink', '#ff7fb0'], ['Green', '#7fe08a']]
+const FLOORS: [FloorKind, string][] = [['oak', 'Oak'], ['walnut', 'Walnut'], ['tile', 'Tile'], ['carpet', 'Carpet']]
+const MOODS: [Mood, string][] = [['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night']]
+
+const TEMPLATE_QUERY = "{{ states | map(attribute='entity_id') | join('\\n') }}"
+
+function Swatches({ label, colors, value, onPick }: { label: string; colors: [string, string][]; value?: string; onPick: (c: string) => void }) {
+  return (
+    <fieldset>
+      <legend>{label}</legend>
+      <div className="swatches">
+        {colors.map(([name, c]) => <button key={c} style={{ background: c }} aria-label={name} title={name} aria-pressed={value === c} onClick={() => onPick(c)} />)}
+        <input type="color" aria-label={`Custom ${label.toLowerCase()}`} title="Custom colour" value={value} onChange={(e) => onPick(e.target.value)} />
+      </div>
+    </fieldset>
+  )
+}
+
+function Segments<T extends string>({ label, options, value, onPick }: { label: string; options: [T, string][]; value: T; onPick: (v: T) => void }) {
+  return (
+    <fieldset>
+      <legend>{label}</legend>
+      <div className="segments">{options.map(([v, text]) => <button key={v} aria-pressed={v === value} onClick={() => onPick(v)}>{text}</button>)}</div>
+    </fieldset>
+  )
+}
+
+function Slider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const checkpoint = useStore((s) => s.checkpoint)
+  return (
+    <label className="slider">
+      <span>{label}<output>{value.toFixed(1)} m</output></span>
+      <input type="range" min={LIMITS.min} max={LIMITS.max} step={0.1} value={value} onPointerDown={checkpoint} onKeyDown={(e) => e.key.startsWith('Arrow') && !e.repeat && checkpoint()} onChange={(e) => onChange(+e.target.value)} />
+    </label>
+  )
+}
+
+function RoomPanel() {
+  const { room, items, entities, setRoom, checkpoint, select, setEntities } = useStore()
+  const [text, setText] = useState(entities.join('\n'))
+  const set = (patch: Parameters<typeof setRoom>[0]) => { checkpoint(); setRoom(patch) }
+  return (
+    <>
+      <h2>Room</h2>
+      <Slider label="Width" value={room.width} onChange={(width) => setRoom({ width })} />
+      <Slider label="Depth" value={room.depth} onChange={(depth) => setRoom({ depth })} />
+      <Segments label="Time of day" options={MOODS} value={room.mood} onPick={(mood) => set({ mood })} />
+      <Segments label="Floor" options={FLOORS} value={room.floor} onPick={(floor) => set({ floor })} />
+      <Swatches label="Wall colour" colors={WALLS.map((c) => [c, c])} value={room.wall} onPick={(wall) => set({ wall })} />
+      <h2>In this room</h2>
+      {items.length ? (
+        <ul className="contents">
+          {items.map((i) => <li key={i.id}><button onClick={() => select(i.id)}><span>{CATALOG[i.type].name}</span><small className={i.entity && !isEntityId(i.entity) ? 'bad' : ''}>{i.entity || (CATALOG[i.type].emits ? 'No entity' : '')}</small></button></li>)}
+        </ul>
+      ) : <p className="hint">Nothing yet. Drag something in from the left.</p>}
+      <details>
+        <summary>Your entities{entities.length ? ` (${entities.length})` : ''}</summary>
+        <p className="hint">Optional. Paste a list to get suggestions as you connect things. To get one, open the Template tab in Home Assistant’s developer tools and enter:</p>
+        <code className="block">{TEMPLATE_QUERY}</code>
+        <textarea aria-label="Entity list" rows={5} spellCheck={false} placeholder={'light.sofa_lamp\nsensor.living_room_temperature'} value={text} onChange={(e) => { setText(e.target.value); setEntities(parseEntities(e.target.value)) }} />
+      </details>
+    </>
+  )
+}
+
+function ItemPanel({ item }: { item: Item }) {
+  const { patch, move, remove, duplicate, select, checkpoint, entities } = useStore()
+  const def = CATALOG[item.type]
+  const set = (p: Partial<Item>) => { checkpoint(); patch(item.id, p) }
+  const matching = entities.filter((e) => def.domains.includes(e.split('.')[0]))
+  const valid = !item.entity || isEntityId(item.entity)
+  return (
+    <>
+      <button className="quiet back" onClick={() => select(null)}>Back to room</button>
+      <h2>{def.name}</h2>
+      <label className="field">
+        <span>Home Assistant entity</span>
+        <input list="entities" spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder={`${def.domains[0]}.example`} value={item.entity} aria-invalid={!valid} onFocus={checkpoint} onChange={(e) => patch(item.id, { entity: e.target.value.trim().toLowerCase() })} />
+        <datalist id="entities">{(matching.length ? matching : entities).map((e) => <option key={e} value={e} />)}</datalist>
+        <small className={valid ? '' : 'bad'}>
+          {valid ? (def.emits ? 'The room lights up when this is on, and tapping it switches it.' : 'Optional. Shows its state on the card.') : 'Use the form light.sofa_lamp.'}
+        </small>
+      </label>
+      {def.emits && <label className="switch"><span>On in the preview</span><input type="checkbox" role="switch" checked={item.on} onChange={(e) => patch(item.id, { on: e.target.checked })} /></label>}
+      {def.emits && <Swatches label="Light colour" colors={GLOWS} value={item.glow} onPick={(glow) => set({ glow })} />}
+      <Swatches label={def.emits ? 'Lamp colour' : 'Colour'} colors={COLORS.map((c) => [c, c])} value={item.color} onPick={(color) => set({ color })} />
+      <div className="actions">
+        {!item.wall && <button onClick={() => { checkpoint(); move(item.id, { rot: item.rot - Math.PI / 4 }) }}>Turn <kbd>R</kbd></button>}
+        {item.wall && <button onClick={() => { checkpoint(); move(item.id, { wall: item.wall === 'back' ? 'left' : 'back', x: item.z, z: item.x }) }}>Other wall</button>}
+        <button onClick={() => duplicate(item.id)}>Duplicate <kbd>D</kbd></button>
+        <button className="danger" onClick={() => remove(item.id)}>Delete</button>
+      </div>
+      <p className="hint">Drag it in the room, or use the arrow keys for small steps.</p>
+    </>
+  )
+}
+
+export function App() {
+  const stage = useRef<HTMLDivElement>(null)
+  const [engine, setEngine] = useState<Engine>()
+  const [thumbs, setThumbs] = useState<Partial<Record<ItemType, string>>>({})
+  const [failed, setFailed] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const { room, items, selected, past, future, add, load, undo, redo, setRoom, setLights, patch, checkpoint } = useStore()
+  const item = items.find((i) => i.id === selected)
+  const lamps = items.filter((i) => CATALOG[i.type].emits)
+  const names = new Map<string, number>()
+
+  useEffect(() => {
+    let e: Engine
+    try { e = new Engine(stage.current!) } catch { setFailed(true); return }
+    setEngine(e)
+    setThumbs(e.thumbnails())
+    return () => e.destroy()
+  }, [])
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && e.target.matches('input, textarea, select')
+      if (typing || document.querySelector('dialog[open]')) return
+      const s = useStore.getState(), k = e.key.toLowerCase()
+      if (e.metaKey || e.ctrlKey) {
+        if (k === 'z') { e.preventDefault(); e.shiftKey ? s.redo() : s.undo() }
+        return
+      }
+      const it = s.items.find((i) => i.id === s.selected)
+      if (!it) return
+      const go = (dx: number, dy: number) => {
+        e.preventDefault()
+        if (!e.repeat) s.checkpoint()
+        const n = 0.05
+        if (it.wall) s.move(it.id, { [it.wall === 'back' ? 'x' : 'z']: it.wall === 'back' ? it.x + dx * n : it.z - dx * n, y: it.y - dy * n })
+        else s.move(it.id, { x: it.x + dx * n, z: it.z + dy * n })
+      }
+      if (k === 'arrowleft') go(-1, 0)
+      else if (k === 'arrowright') go(1, 0)
+      else if (k === 'arrowup') go(0, -1)
+      else if (k === 'arrowdown') go(0, 1)
+      else if (k === 'delete' || k === 'backspace') { e.preventDefault(); s.remove(it.id) }
+      else if (k === 'escape') s.select(null)
+      else if (k === 'd') s.duplicate(it.id)
+      else if (k === 'r' && !it.wall) { s.checkpoint(); s.move(it.id, { rot: it.rot - Math.PI / 4 }) }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+
+  /** Drag from the catalogue: the item appears as soon as the pointer reaches the room. */
+  const pick = (type: ItemType, start: React.PointerEvent) => {
+    if (start.button !== 0 || !engine) return
+    const stop = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop); document.body.classList.remove('placing') }
+    const move = (e: PointerEvent) => {
+      if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 6) document.body.classList.add('placing')
+      if (engine.dropIn(type, e)) stop()
+    }
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop)
+  }
+
+  return (
+    <div className="app">
+      <header className="bar">
+        <input className="title" aria-label="Room name" value={room.name} onFocus={checkpoint} onChange={(e) => setRoom({ name: e.target.value })} />
+        <select aria-label="Start from a template" value="" onChange={(e) => load(TEMPLATES[e.target.value]())}>
+          <option value="" disabled>Start from…</option>
+          {Object.keys(TEMPLATES).map((t) => <option key={t}>{t}</option>)}
+        </select>
+        <button disabled={!past.length} onClick={undo}>Undo</button>
+        <button disabled={!future.length} onClick={redo}>Redo</button>
+        <button className="primary" disabled={!engine} onClick={() => setExporting(true)}>Copy YAML</button>
+      </header>
+
+      <nav className="catalog" aria-label="Furniture and devices">
+        {GROUPS.map((g) => (
+          <section key={g}>
+            <h2>{g}</h2>
+            <div className="tiles">
+              {TYPES.filter((t) => CATALOG[t].group === g).map((t) => (
+                <button key={t} onPointerDown={(e) => pick(t, e)} onClick={() => add(t)} title="Drag into the room, or click to add">
+                  {thumbs[t] ? <img src={thumbs[t]} alt="" draggable={false} /> : <i />}
+                  <span>{CATALOG[t].name}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </nav>
+
+      <main>
+        <div className="stage" ref={stage}>
+          {failed && <p className="working">This browser can’t show 3D. Turn on hardware acceleration, or try another browser.</p>}
+        </div>
+        <div className="lights" aria-label="Light preview">
+          {lamps.length ? (
+            <>
+              <button onClick={() => setLights(!lamps.some((l) => l.on))}>{lamps.some((l) => l.on) ? 'All off' : 'All on'}</button>
+              {lamps.map((l) => {
+                const n = (names.get(l.type) ?? 0) + 1
+                names.set(l.type, n)
+                return <button key={l.id} className="lamp" aria-pressed={l.on} onClick={() => patch(l.id, { on: !l.on })}><i style={{ '--glow': l.glow } as React.CSSProperties} />{CATALOG[l.type].name}{n > 1 ? ` ${n}` : ''}</button>
+              })}
+            </>
+          ) : <span className="hint">Add a lamp to preview its light.</span>}
+        </div>
+      </main>
+
+      <aside aria-label="Settings">{item ? <ItemPanel key={item.id} item={item} /> : <RoomPanel />}</aside>
+      {exporting && engine && <ExportDialog engine={engine} onClose={() => setExporting(false)} />}
+    </div>
+  )
+}

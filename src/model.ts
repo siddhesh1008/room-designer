@@ -1,0 +1,266 @@
+/** Plain data and geometry rules. Units are metres; no rendering code in here. */
+
+export type Mount = 'floor' | 'top' | 'wall' | 'ceiling'
+export type Mood = 'day' | 'dusk' | 'night'
+export type FloorKind = 'oak' | 'walnut' | 'tile' | 'carpet'
+export type ItemType =
+  | 'sofa' | 'armchair' | 'bed' | 'coffeeTable' | 'nightstand' | 'desk' | 'chair' | 'diningTable'
+  | 'bookshelf' | 'wardrobe' | 'tv' | 'rug' | 'plant'
+  | 'window' | 'door' | 'picture'
+  | 'floorLamp' | 'tableLamp' | 'pendant' | 'wallLight' | 'sensor'
+
+export interface Item {
+  id: string
+  type: ItemType
+  x: number
+  y: number
+  z: number
+  /** Radians around the vertical axis. Ignored for wall items. */
+  rot: number
+  wall?: 'back' | 'left'
+  color: string
+  glow?: string
+  entity: string
+  /** Preview state only. */
+  on: boolean
+}
+
+export interface Room {
+  name: string
+  width: number
+  depth: number
+  height: number
+  wall: string
+  floor: FloorKind
+  mood: Mood
+  /** Camera angles in degrees; the export uses the same view as the editor. */
+  azimuth: number
+  elevation: number
+}
+
+export interface Design { room: Room; items: Item[] }
+
+export interface Def {
+  name: string
+  group: 'Seating & beds' | 'Tables & storage' | 'Decor' | 'Lights' | 'Walls & devices'
+  mount: Mount
+  /** width, height, depth */
+  size: [number, number, number]
+  color: string
+  /** Height of a top that small items can stand on. */
+  surface?: number
+  /** Gives off light when its entity is on. */
+  emits?: boolean
+  icon?: string
+  /** Default centre height for wall items. */
+  hang?: number
+  /** Stands on the floor against a wall (doors). */
+  grounded?: boolean
+  /** Marker height above the item's origin. */
+  anchor: number
+  domains: string[]
+}
+
+const LIGHT = ['light', 'switch', 'input_boolean']
+const ANY = ['binary_sensor', 'sensor', 'switch', 'light', 'cover']
+
+export const CATALOG: Record<ItemType, Def> = {
+  sofa: { name: 'Sofa', group: 'Seating & beds', mount: 'floor', size: [2.1, 0.8, 0.92], color: '#5f7d78', anchor: 0.6, domains: ANY },
+  armchair: { name: 'Armchair', group: 'Seating & beds', mount: 'floor', size: [0.88, 0.82, 0.86], color: '#c46f4b', anchor: 0.6, domains: ANY },
+  bed: { name: 'Bed', group: 'Seating & beds', mount: 'floor', size: [1.7, 1.05, 2.1], color: '#7d8fb3', anchor: 0.6, domains: ANY },
+  chair: { name: 'Chair', group: 'Seating & beds', mount: 'floor', size: [0.48, 0.86, 0.5], color: '#d8a24a', anchor: 0.5, domains: ANY },
+  coffeeTable: { name: 'Coffee table', group: 'Tables & storage', mount: 'floor', size: [1.1, 0.4, 0.6], color: '#a8754a', surface: 0.4, anchor: 0.45, domains: ANY },
+  nightstand: { name: 'Side table', group: 'Tables & storage', mount: 'floor', size: [0.48, 0.52, 0.42], color: '#b98656', surface: 0.52, anchor: 0.4, domains: ANY },
+  desk: { name: 'Desk', group: 'Tables & storage', mount: 'floor', size: [1.4, 0.74, 0.68], color: '#b98656', surface: 0.74, anchor: 0.8, domains: ANY },
+  diningTable: { name: 'Dining table', group: 'Tables & storage', mount: 'floor', size: [1.6, 0.75, 0.9], color: '#94623c', surface: 0.75, anchor: 0.8, domains: ANY },
+  bookshelf: { name: 'Bookshelf', group: 'Tables & storage', mount: 'floor', size: [0.9, 1.85, 0.32], color: '#9c6b43', anchor: 1.1, domains: ANY },
+  wardrobe: { name: 'Wardrobe', group: 'Tables & storage', mount: 'floor', size: [1.3, 2.05, 0.6], color: '#e3e1da', anchor: 1.1, domains: ANY },
+  tv: { name: 'TV unit', group: 'Tables & storage', mount: 'floor', size: [1.7, 1.25, 0.42], color: '#8b5e3c', emits: true, icon: 'mdi:television', anchor: 0.85, domains: ['media_player', 'switch'] },
+  rug: { name: 'Rug', group: 'Decor', mount: 'floor', size: [2.4, 0.02, 1.6], color: '#d9c7a8', anchor: 0.02, domains: ANY },
+  plant: { name: 'Plant', group: 'Decor', mount: 'floor', size: [0.55, 1.25, 0.55], color: '#4d7f4f', anchor: 0.7, domains: ANY },
+  picture: { name: 'Picture', group: 'Decor', mount: 'wall', size: [0.8, 0.6, 0.05], color: '#d9694f', hang: 1.6, anchor: 0, domains: ANY },
+  floorLamp: { name: 'Floor lamp', group: 'Lights', mount: 'floor', size: [0.42, 1.6, 0.42], color: '#efe3cd', emits: true, icon: 'mdi:floor-lamp', anchor: 1.42, domains: LIGHT },
+  tableLamp: { name: 'Table lamp', group: 'Lights', mount: 'top', size: [0.28, 0.44, 0.28], color: '#efe3cd', emits: true, icon: 'mdi:lamp', anchor: 0.32, domains: LIGHT },
+  pendant: { name: 'Pendant light', group: 'Lights', mount: 'ceiling', size: [0.46, 0.9, 0.46], color: '#2f4a4a', emits: true, icon: 'mdi:ceiling-light', anchor: -0.78, domains: LIGHT },
+  wallLight: { name: 'Wall light', group: 'Lights', mount: 'wall', size: [0.2, 0.32, 0.18], color: '#efe3cd', emits: true, icon: 'mdi:wall-sconce', hang: 1.75, anchor: 0, domains: LIGHT },
+  window: { name: 'Window', group: 'Walls & devices', mount: 'wall', size: [1.4, 1.2, 0.1], color: '#f2efe8', hang: 1.5, anchor: 0, domains: ['binary_sensor', 'cover'] },
+  door: { name: 'Door', group: 'Walls & devices', mount: 'wall', size: [0.92, 2.06, 0.08], color: '#f2efe8', hang: 1.03, grounded: true, anchor: 0, domains: ['binary_sensor', 'lock', 'cover'] },
+  sensor: { name: 'Sensor', group: 'Walls & devices', mount: 'wall', size: [0.13, 0.13, 0.04], color: '#f7f7f5', hang: 1.45, anchor: 0, domains: ['sensor', 'binary_sensor', 'climate'] },
+}
+
+export const TYPES = Object.keys(CATALOG) as ItemType[]
+export const WARM = '#ffc58a'
+export const LIMITS = { min: 2.5, max: 8 }
+
+const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)))
+const round = (v: number) => Math.round(v * 1000) / 1000
+
+let counter = 0
+export const newId = () => `i${Date.now().toString(36)}${(counter++).toString(36)}`
+
+export function makeItem(type: ItemType, patch: Partial<Item> = {}): Item {
+  const def = CATALOG[type]
+  return {
+    id: newId(), type, x: 0, y: def.hang ?? 0, z: 0, rot: 0, color: def.color, entity: '', on: false,
+    ...(def.emits ? { glow: type === 'tv' ? '#8fb8ff' : WARM } : {}),
+    ...(def.mount === 'wall' ? { wall: 'back' as const } : {}),
+    ...patch,
+  }
+}
+
+/** Half extents of the item's footprint along the room axes. */
+export function halfExtents(item: Item): [number, number] {
+  const [w, , d] = CATALOG[item.type].size
+  const c = Math.abs(Math.cos(item.rot)), s = Math.abs(Math.sin(item.rot))
+  return [(w * c + d * s) / 2, (w * s + d * c) / 2]
+}
+
+/** Keeps an item inside the room, or flush on its wall. */
+export function clampItem(item: Item, room: Room): Item {
+  const def = CATALOG[item.type]
+  const hw = room.width / 2, hd = room.depth / 2
+  if (def.mount === 'wall') {
+    const [w, h] = def.size
+    const y = def.grounded ? h / 2 : clamp(item.y, h / 2 + 0.05, room.height - h / 2 - 0.05)
+    return item.wall === 'left'
+      ? { ...item, x: -hw, y: round(y), z: round(clamp(item.z, -hd + w / 2, hd - w / 2)) }
+      : { ...item, z: -hd, y: round(y), x: round(clamp(item.x, -hw + w / 2, hw - w / 2)) }
+  }
+  const [ex, ez] = halfExtents(item)
+  return { ...item, y: 0, x: round(clamp(item.x, -hw + ex, hw - ex)), z: round(clamp(item.z, -hd + ez, hd - ez)) }
+}
+
+/** The table (if any) that a small item is standing on. */
+export function hostOf(item: Item, items: Item[]): Item | undefined {
+  if (CATALOG[item.type].mount !== 'top') return
+  let best: Item | undefined
+  for (const host of items) {
+    const { surface, size } = CATALOG[host.type]
+    if (!surface) continue
+    const dx = item.x - host.x, dz = item.z - host.z
+    const c = Math.cos(host.rot), s = Math.sin(host.rot)
+    const lx = dx * c - dz * s, lz = dx * s + dz * c
+    if (Math.abs(lx) <= size[0] / 2 && Math.abs(lz) <= size[2] / 2 && surface > (best ? CATALOG[best.type].surface! : 0)) best = host
+  }
+  return best
+}
+
+/** Height of the item's origin above the floor. */
+export function baseHeight(item: Item, items: Item[], room: Room): number {
+  const { mount } = CATALOG[item.type]
+  if (mount === 'wall') return item.y
+  if (mount === 'ceiling') return room.height
+  const host = hostOf(item, items)
+  return host ? CATALOG[host.type].surface! : 0
+}
+
+/** Moves or turns an item. Anything standing on it comes along. */
+export function moveItem(items: Item[], id: string, patch: Partial<Item>, room: Room): Item[] {
+  const old = items.find((i) => i.id === id)
+  if (!old) return items
+  const next = clampItem({ ...old, ...patch }, room)
+  const turn = next.rot - old.rot, c = Math.cos(turn), s = Math.sin(turn)
+  return items.map((i) => {
+    if (i.id === id) return next
+    if (hostOf(i, items)?.id !== id) return i
+    const dx = i.x - old.x, dz = i.z - old.z
+    return clampItem({ ...i, x: next.x + dx * c + dz * s, z: next.z - dx * s + dz * c }, room)
+  })
+}
+
+/** First reasonably free spot for a newly added item. */
+export function findSpot(item: Item, items: Item[], room: Room): Item {
+  const def = CATALOG[item.type]
+  const hw = room.width / 2, hd = room.depth / 2
+  if (def.mount === 'wall') {
+    for (const wall of ['back', 'left'] as const) {
+      const half = wall === 'back' ? hw : hd
+      for (let a = 0; a <= half; a += 0.2) for (const along of [a, -a]) {
+        const c = clampItem({ ...item, wall, x: along, z: along }, room)
+        const pos = wall === 'back' ? c.x : c.z
+        const free = items.every((o) => {
+          const od = CATALOG[o.type]
+          if (od.mount !== 'wall' || o.wall !== wall) return true
+          const op = wall === 'back' ? o.x : o.z
+          return Math.abs(op - pos) >= (od.size[0] + def.size[0]) / 2 || Math.abs(o.y - c.y) >= (od.size[1] + def.size[1]) / 2
+        })
+        if (free) return c
+      }
+    }
+    return clampItem(item, room)
+  }
+  if (def.mount === 'top') {
+    const host = items.find((h) => CATALOG[h.type].surface && !items.some((i) => hostOf(i, items)?.id === h.id))
+    if (host) return clampItem({ ...item, x: host.x, z: host.z }, room)
+  }
+  if (def.mount === 'ceiling' || item.type === 'rug') return clampItem(item, room)
+  const blockers = items.filter((o) => CATALOG[o.type].mount === 'floor' && o.type !== 'rug')
+  const [ex, ez] = halfExtents(item)
+  let best: Item | undefined, bestDist = Infinity
+  for (let x = -hw + ex; x <= hw - ex + 1e-6; x += 0.2) for (let z = -hd + ez; z <= hd - ez + 1e-6; z += 0.2) {
+    const dist = Math.hypot(x, z)
+    if (dist >= bestDist) continue
+    const free = blockers.every((o) => {
+      const [ox, oz] = halfExtents(o)
+      return Math.abs(o.x - x) >= ox + ex || Math.abs(o.z - z) >= oz + ez
+    })
+    if (free) { best = { ...item, x, z }; bestDist = dist }
+  }
+  return clampItem(best ?? item, room)
+}
+
+const BASE: Room = { name: 'Living room', width: 5, depth: 4.2, height: 2.6, wall: '#8fa79b', floor: 'oak', mood: 'dusk', azimuth: 42, elevation: 32 }
+const Q = Math.PI / 2
+
+export const TEMPLATES: Record<string, () => Design> = {
+  'Living room': () => ({
+    room: { ...BASE },
+    items: [
+      makeItem('rug', { x: 0.1, z: 0.1 }),
+      makeItem('tv', { x: 0.2, z: -1.85 }),
+      makeItem('sofa', { x: -1.95, z: 0.15, rot: Q }),
+      makeItem('armchair', { x: 0.5, z: 1.45, rot: Math.PI }),
+      makeItem('coffeeTable', { x: -0.15, z: 0.1, rot: Q }),
+      makeItem('nightstand', { x: -2.2, z: -1.35 }),
+      makeItem('tableLamp', { x: -2.2, z: -1.35, on: true }),
+      makeItem('floorLamp', { x: 1.75, z: -1.65, on: true }),
+      makeItem('plant', { x: -2.1, z: 1.7 }),
+      makeItem('pendant', { x: 0, z: 0.1 }),
+      makeItem('window', { wall: 'left', z: 0.15, y: 1.6 }),
+      makeItem('picture', { wall: 'back', x: -1.45, y: 1.75 }),
+      makeItem('sensor', { wall: 'left', z: 1.55, y: 1.75 }),
+    ].map((i) => clampItem(i, BASE)),
+  }),
+  Bedroom: () => {
+    const room: Room = { ...BASE, name: 'Bedroom', width: 4.4, depth: 4, wall: '#7f8fae', floor: 'carpet' }
+    return { room, items: [
+      makeItem('bed', { x: 0, z: -0.95, color: '#d9c3b0' }),
+      makeItem('nightstand', { x: -1.2, z: -1.75 }), makeItem('nightstand', { x: 1.2, z: -1.75 }),
+      makeItem('tableLamp', { x: -1.2, z: -1.75, on: true }), makeItem('tableLamp', { x: 1.2, z: -1.75, on: true }),
+      makeItem('wardrobe', { x: -1.9, z: 1.2, rot: Q }),
+      makeItem('rug', { x: 0.3, z: 0.95, color: '#c98f7a' }),
+      makeItem('picture', { wall: 'back', x: 0, y: 1.75, color: '#e0a458' }),
+      makeItem('window', { wall: 'left', z: -0.55, y: 1.55 }),
+      makeItem('pendant', { x: 0.2, z: 0.6, color: '#e8dfd0' }),
+      makeItem('plant', { x: 1.8, z: 1.5 }),
+      makeItem('sensor', { wall: 'back', x: 1.85, y: 1.6 }),
+    ].map((i) => clampItem(i, room)) }
+  },
+  'Home office': () => {
+    const room: Room = { ...BASE, name: 'Home office', width: 4, depth: 3.6, wall: '#b9846a', floor: 'walnut' }
+    return { room, items: [
+      makeItem('desk', { x: 0.1, z: -1.4 }),
+      makeItem('chair', { x: 0.1, z: -0.7, rot: Math.PI }),
+      makeItem('tableLamp', { x: 0.6, z: -1.45, on: true }),
+      makeItem('bookshelf', { x: -1.8, z: -0.9, rot: Q }),
+      makeItem('armchair', { x: -1.35, z: 0.75, rot: Q, color: '#3f6470' }),
+      makeItem('floorLamp', { x: -1.65, z: 1.5, on: true }),
+      makeItem('rug', { x: 0.1, z: 0.6, color: '#c8b48f' }),
+      makeItem('window', { wall: 'back', x: 0.1, y: 1.65 }),
+      makeItem('wallLight', { wall: 'left', z: 0.75, y: 1.8 }),
+      makeItem('plant', { x: 1.6, z: -1.4 }),
+      makeItem('sensor', { wall: 'back', x: -1.3, y: 1.5 }),
+    ].map((i) => clampItem(i, room)) }
+  },
+  'Empty room': () => ({ room: { ...BASE, name: 'My room' }, items: [] }),
+}
