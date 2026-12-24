@@ -3,7 +3,7 @@ import { ExportDialog } from './ExportDialog'
 import { isEntityId, parseEntities } from './export/yaml'
 import { HaDialog } from './HaDialog'
 import { isReturning, useHa } from './ha/client'
-import { CATALOG, LIMITS, TEMPLATES, TYPES, type FloorKind, type Item, type ItemType, type Mood } from './model'
+import { CATALOG, LIMITS, sizeLimits, sizeOf, TEMPLATES, TYPES, type FloorKind, type Item, type ItemType, type Mood, type Size } from './model'
 import { Engine } from './scene/engine'
 import { useStore } from './store'
 
@@ -75,6 +75,46 @@ function RoomPanel() {
   )
 }
 
+const SIDES: [string, number][] = [['Width', 0], ['Depth', 2], ['Height', 1]]
+
+function SizeFields({ item }: { item: Item }) {
+  const { room, checkpoint, resize } = useStore()
+  const [draft, setDraft] = useState<{ axis: number; text: string }>()
+  const saved = useRef(false)
+  const size = sizeOf(item), { min, max } = sizeLimits(item, room)
+  const cm = (v: number) => Math.round(v * 1000) / 10
+  const low = (n: number) => Math.ceil(cm(min[n])), high = (n: number) => Math.floor(cm(max[n]))
+  const outside = (n: number, text: string) => !(+text >= low(n) && +text <= high(n))
+  const apply = (axis: number, value: number) => {
+    if (!saved.current) { checkpoint(); saved.current = true }
+    resize(item.id, size.map((v, n) => (n === axis ? value / 100 : v)) as Size)
+  }
+  const finish = () => {
+    // A number that is too big or too small becomes the nearest one that fits.
+    if (draft && +draft.text > 0 && outside(draft.axis, draft.text)) apply(draft.axis, Math.min(high(draft.axis), Math.max(low(draft.axis), +draft.text)))
+    setDraft(undefined); saved.current = false
+  }
+  return (
+    <fieldset>
+      <legend>Size in centimetres</legend>
+      <div className="size">
+        {SIDES.map(([label, n]) => (
+          <label key={n}>
+            <span>{label}</span>
+            <input type="number" inputMode="decimal" min={low(n)} max={high(n)} step={1} value={draft?.axis === n ? draft.text : cm(size[n])}
+              aria-invalid={draft?.axis === n && outside(n, draft.text)}
+              onChange={(e) => { const text = e.target.value; setDraft({ axis: n, text }); if (!outside(n, text)) apply(n, +text) }}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} onBlur={finish} />
+          </label>
+        ))}
+      </div>
+      {draft && outside(draft.axis, draft.text)
+        ? <small className="bad">Use {low(draft.axis)} to {high(draft.axis)} cm.</small>
+        : item.size && <button className="quiet reset" onClick={() => { checkpoint(); resize(item.id, CATALOG[item.type].size) }}>Use standard size</button>}
+    </fieldset>
+  )
+}
+
 function ItemPanel({ item }: { item: Item }) {
   const { patch, move, remove, duplicate, select, checkpoint, entities } = useStore()
   const known = useHa((s) => s.entities)
@@ -95,6 +135,7 @@ function ItemPanel({ item }: { item: Item }) {
         </small>
       </label>
       {def.emits && <label className="switch"><span>{def.heat ? 'Heating in the preview' : 'On in the preview'}</span><input type="checkbox" role="switch" checked={item.on} onChange={(e) => patch(item.id, { on: e.target.checked })} /></label>}
+      <SizeFields item={item} />
       {def.emits && !def.heat && <Swatches label="Light colour" colors={GLOWS} value={item.glow} onPick={(glow) => set({ glow })} />}
       <Swatches label={def.emits && !def.heat ? 'Lamp colour' : 'Colour'} colors={COLORS.map((c) => [c, c])} value={item.color} onPick={(color) => set({ color })} />
       <div className="actions">
@@ -103,7 +144,7 @@ function ItemPanel({ item }: { item: Item }) {
         <button onClick={() => duplicate(item.id)}>Duplicate <kbd>D</kbd></button>
         <button className="danger" onClick={() => remove(item.id)}>Delete</button>
       </div>
-      <p className="hint">Drag it in the room, or use the arrow keys for small steps.</p>
+      <p className="hint">Drag it in the room, or use the arrow keys for small steps. Pull a round handle to resize it.</p>
     </>
   )
 }

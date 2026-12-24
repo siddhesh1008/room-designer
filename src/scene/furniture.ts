@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { CATALOG, WARM, type Item, type ItemType } from '../model'
+import { CATALOG, WARM, stretchOf, type Item, type ItemType, type Size } from '../model'
 
 /** All furniture is built from primitives, so there are no third-party model licences. */
 
@@ -42,7 +42,7 @@ class Kit {
   }
 }
 
-type Builder = (k: Kit, color: string, glow: THREE.MeshStandardMaterial) => { at: [number, number, number]; power: number } | void
+type Builder = (k: Kit, color: string, glow: THREE.MeshStandardMaterial, stretch: Size) => { at: [number, number, number]; power: number } | void
 
 const WOOD = '#8a5f3f', DARK = '#2b2d33', BRASS = '#b9925a', CREAM = '#f1ebdf'
 
@@ -230,18 +230,20 @@ const BUILD: Record<ItemType, Builder> = {
     k.box(0.11, 0.02, 0.025, mat(BRASS, 0.35, 0.7), 0.29, -0.03, 0.085, 0.009)
   },
   /** A compact panel radiator with a smart thermostat on its valve. */
-  radiator(k, c, glow) {
+  radiator(k, c, glow, [sx]) {
     const steel = mat(c, 0.45), slot = mat('#4a4d52', 0.8), pipe = mat('#d9d8d3', 0.35, 0.3), white = mat('#fbfbf9', 0.4)
     glow.roughness = 0.45
     k.box(0.98, 0.56, 0.02, steel, -0.05, -0.29, 0.025, 0.006)
     k.box(0.98, 0.58, 0.022, glow, -0.05, -0.3, 0.106, 0.008)
-    const rib = new THREE.BoxGeometry(0.017, 0.5, 0.012)
-    for (let n = 0; n < 27; n++) k.add(rib, glow, -0.504 + n * 0.035, -0.01, 0.119)
+    // A longer radiator has more ribs, not wider ones.
+    const ribs = Math.max(4, Math.round(27 * sx)), slats = Math.max(4, Math.round(32 * sx))
+    const rib = new THREE.BoxGeometry(0.459 / ribs, 0.5, 0.012)
+    for (let n = 0; n < ribs; n++) k.add(rib, glow, -0.504 + (n * 0.91) / (ribs - 1), -0.01, 0.119)
     // Side covers and the grille on top.
     for (const x of [-0.542, 0.442]) k.box(0.012, 0.58, 0.1, steel, x, -0.3, 0.066, 0.004)
     k.box(0.97, 0.008, 0.075, slot, -0.05, 0.272, 0.062, 0.002)
-    const slat = new THREE.BoxGeometry(0.012, 0.01, 0.08)
-    for (let n = 0; n < 32; n++) k.add(slat, steel, -0.515 + n * 0.03, 0.284, 0.062)
+    const slat = new THREE.BoxGeometry(0.384 / slats, 0.01, 0.08)
+    for (let n = 0; n < slats; n++) k.add(slat, steel, -0.515 + (n * 0.93) / (slats - 1), 0.284, 0.062)
     for (const z of [0.022, 0.102]) k.box(0.98, 0.016, 0.01, steel, -0.05, 0.276, z, 0.003)
     for (const x of [0.36, 0.41]) k.cyl(0.009, 0.009, 0.17, pipe, x, -0.46, 0.066)
     // Thermostat head, sideways on the valve, with its small display.
@@ -258,10 +260,10 @@ const BUILD: Record<ItemType, Builder> = {
   },
 }
 
-export function build(item: Pick<Item, 'type' | 'color' | 'glow'>): Built {
+export function build(item: Pick<Item, 'type' | 'color' | 'glow' | 'size'>): Built {
   const kit = new Kit()
   const glow = mat(item.color, 0.9)
-  const result = BUILD[item.type](kit, item.color, glow)
+  const result = BUILD[item.type](kit, item.color, glow, stretchOf(item))
   const built: Built = { group: kit.group, glowing: [] }
   if (CATALOG[item.type].emits && result) {
     const color = item.glow ?? WARM

@@ -9,6 +9,9 @@ export type ItemType =
   | 'window' | 'door' | 'picture' | 'radiator'
   | 'floorLamp' | 'tableLamp' | 'pendant' | 'wallLight' | 'sensor'
 
+/** width, height, depth in metres */
+export type Size = [number, number, number]
+
 export interface Item {
   id: string
   type: ItemType
@@ -18,6 +21,8 @@ export interface Item {
   /** Radians around the vertical axis. Ignored for wall items. */
   rot: number
   wall?: 'back' | 'left'
+  /** Only set when it differs from the catalogue. */
+  size?: Size
   color: string
   glow?: string
   entity: string
@@ -44,8 +49,7 @@ export interface Def {
   name: string
   group: 'Seating & beds' | 'Tables & storage' | 'Decor' | 'Lights' | 'Walls & devices'
   mount: Mount
-  /** width, height, depth */
-  size: [number, number, number]
+  size: Size
   color: string
   /** Height of a top that small items can stand on. */
   surface?: number
@@ -112,9 +116,31 @@ export function makeItem(type: ItemType, patch: Partial<Item> = {}): Item {
   }
 }
 
+export const sizeOf = (item: Pick<Item, 'type' | 'size'>): Size => item.size ?? CATALOG[item.type].size
+/** How much an item is stretched along each of its own axes. */
+export const stretchOf = (item: Pick<Item, 'type' | 'size'>) => sizeOf(item).map((v, n) => v / CATALOG[item.type].size[n]) as Size
+
+/** Smallest and largest size an item may have in this room, given its other dimensions. */
+export function sizeLimits(item: Item, room: Room): { min: Size; max: Size } {
+  const { size, mount, grounded, hang } = CATALOG[item.type], [w, , d] = sizeOf(item)
+  const max = size.map((v) => v * 3) as Size
+  if (mount === 'wall') {
+    max[0] = Math.min(max[0], item.wall === 'left' ? room.depth : room.width)
+    max[1] = Math.min(max[1], grounded ? (room.height - 0.02) / (hang! / size[1] + 0.5) : room.height - 0.1)
+  } else {
+    const c = Math.abs(Math.cos(item.rot)), s = Math.abs(Math.sin(item.rot))
+    const fit = (own: number, other: number) => (own < 0.01 ? Infinity : other / own)
+    max[0] = Math.min(max[0], fit(c, room.width - s * d), fit(s, room.depth - c * d))
+    max[2] = Math.min(max[2], fit(s, room.width - c * w), fit(c, room.depth - s * w))
+    max[1] = Math.min(max[1], room.height - 0.05)
+  }
+  const min = size.map((v, n) => Math.min(v * 0.3, max[n])) as Size
+  return { min, max }
+}
+
 /** Half extents of the item's footprint along the room axes. */
 export function halfExtents(item: Item): [number, number] {
-  const [w, , d] = CATALOG[item.type].size
+  const [w, , d] = sizeOf(item)
   const c = Math.abs(Math.cos(item.rot)), s = Math.abs(Math.sin(item.rot))
   return [(w * c + d * s) / 2, (w * s + d * c) / 2]
 }
@@ -124,8 +150,9 @@ export function clampItem(item: Item, room: Room): Item {
   const def = CATALOG[item.type]
   const hw = room.width / 2, hd = room.depth / 2
   if (def.mount === 'wall') {
-    const [w, h] = def.size
-    const y = def.grounded ? def.hang! : clamp(item.y, h / 2 + 0.05, room.height - h / 2 - 0.05)
+    const [w, h] = sizeOf(item)
+    // Scaling the default height keeps doors and radiator pipes on the floor.
+    const y = def.grounded ? def.hang! * stretchOf(item)[1] : clamp(item.y, h / 2 + 0.05, room.height - h / 2 - 0.05)
     return item.wall === 'left'
       ? { ...item, x: -hw, y: round(y), z: round(clamp(item.z, -hd + w / 2, hd - w / 2)) }
       : { ...item, z: -hd, y: round(y), x: round(clamp(item.x, -hw + w / 2, hw - w / 2)) }
@@ -134,17 +161,20 @@ export function clampItem(item: Item, room: Room): Item {
   return { ...item, y: 0, x: round(clamp(item.x, -hw + ex, hw - ex)), z: round(clamp(item.z, -hd + ez, hd - ez)) }
 }
 
+/** Height of the top that small items can stand on, or 0. */
+const surfaceOf = (item: Item) => (CATALOG[item.type].surface ?? 0) * stretchOf(item)[1]
+
 /** The table (if any) that a small item is standing on. */
 export function hostOf(item: Item, items: Item[]): Item | undefined {
   if (CATALOG[item.type].mount !== 'top') return
   let best: Item | undefined
   for (const host of items) {
-    const { surface, size } = CATALOG[host.type]
+    const surface = surfaceOf(host), size = sizeOf(host)
     if (!surface) continue
     const dx = item.x - host.x, dz = item.z - host.z
     const c = Math.cos(host.rot), s = Math.sin(host.rot)
     const lx = dx * c - dz * s, lz = dx * s + dz * c
-    if (Math.abs(lx) <= size[0] / 2 && Math.abs(lz) <= size[2] / 2 && surface > (best ? CATALOG[best.type].surface! : 0)) best = host
+    if (Math.abs(lx) <= size[0] / 2 && Math.abs(lz) <= size[2] / 2 && surface > (best ? surfaceOf(best) : 0)) best = host
   }
   return best
 }
@@ -155,7 +185,7 @@ export function baseHeight(item: Item, items: Item[], room: Room): number {
   if (mount === 'wall') return item.y
   if (mount === 'ceiling') return room.height
   const host = hostOf(item, items)
-  return host ? CATALOG[host.type].surface! : 0
+  return host ? surfaceOf(host) : 0
 }
 
 /** Moves or turns an item. Anything standing on it comes along. */
@@ -172,13 +202,56 @@ export function moveItem(items: Item[], id: string, patch: Partial<Item>, room: 
   })
 }
 
+/**
+ * Changes an item's size. `grow` says which way it grows along its own width, height and depth
+ * (1 or -1 keeps the opposite side in place, 0 grows evenly). Anything standing on it comes along.
+ */
+export function resizeItem(items: Item[], id: string, size: Size, room: Room, grow: Size = [0, 0, 0]): Item[] {
+  const old = items.find((i) => i.id === id)
+  if (!old) return items
+  const before = sizeOf(old), c = Math.cos(old.rot), s = Math.sin(old.rot)
+  let target = before
+  // One dimension at a time, because how wide it may be depends on how deep it is.
+  size.forEach((v, n) => {
+    const { min, max } = sizeLimits({ ...old, size: target }, room)
+    target = target.map((t, m) => (m === n ? round(clamp(v, min[n], max[n])) : t)) as Size
+  })
+  const at = (t: number): Item => {
+    const next = before.map((v, n) => round(v + (target[n] - v) * t)) as Size
+    const [dw, dh, dd] = next.map((v, n) => ((v - before[n]) / 2) * grow[n])
+    const item = { ...old, size: next }
+    if (!old.wall) return { ...item, x: old.x + dw * c + dd * s, z: old.z - dw * s + dd * c }
+    return { ...item, y: old.y + dh, x: old.x + (old.wall === 'back' ? dw : 0), z: old.z - (old.wall === 'left' ? dw : 0) }
+  }
+  const grounded = CATALOG[old.type].grounded
+  const fits = (i: Item) => { const k = clampItem(i, room); return Math.abs(k.x - i.x) + Math.abs(k.z - i.z) + (old.wall && !grounded ? Math.abs(k.y - i.y) : 0) < 0.003 }
+  let t = 1
+  // A side that is pulled stops at the wall instead of pushing the item the other way.
+  if (grow.some(Boolean) && fits(old) && !fits(at(1))) {
+    let low = 0, high = 1
+    for (let n = 0; n < 12; n++) { t = (low + high) / 2; if (fits(at(t))) low = t; else high = t }
+    t = low
+  }
+  const { size: made, ...rest } = clampItem(at(t), room)
+  const natural = CATALOG[old.type].size
+  const next: Item = made!.every((v, n) => Math.abs(v - natural[n]) < 0.0005) ? rest : { ...rest, size: made }
+  const now = sizeOf(next)
+  return items.map((i) => {
+    if (i.id === id) return next
+    if (hostOf(i, items)?.id !== id) return i
+    const dx = i.x - old.x, dz = i.z - old.z
+    const lx = (dx * c - dz * s) * (now[0] / before[0]), lz = (dx * s + dz * c) * (now[2] / before[2])
+    return clampItem({ ...i, x: next.x + lx * c + lz * s, z: next.z - lx * s + lz * c }, room)
+  })
+}
+
 /** Whether a wall item overlaps another one, or a radiator would end up behind furniture. */
 function blocked(item: Item, items: Item[]): boolean {
-  const [w, h, d] = CATALOG[item.type].size, back = item.wall === 'back'
+  const [w, h, d] = sizeOf(item), back = item.wall === 'back'
   const along = back ? item.x : item.z
   return items.some((o) => {
-    const od = CATALOG[o.type]
-    if (od.mount === 'wall') return o.wall === item.wall && Math.abs((back ? o.x : o.z) - along) < (od.size[0] + w) / 2 && Math.abs(o.y - item.y) < (od.size[1] + h) / 2
+    const od = CATALOG[o.type], [ow, oh] = sizeOf(o)
+    if (od.mount === 'wall') return o.wall === item.wall && Math.abs((back ? o.x : o.z) - along) < (ow + w) / 2 && Math.abs(o.y - item.y) < (oh + h) / 2
     if (item.type !== 'radiator' || od.mount !== 'floor' || o.type === 'rug') return false
     const [ex, ez] = halfExtents(o)
     return Math.abs((back ? o.x : o.z) - along) < (back ? ex : ez) + w / 2 && Math.abs((back ? o.z : o.x) - (back ? item.z : item.x)) < (back ? ez : ex) + d

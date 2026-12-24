@@ -46,6 +46,7 @@ A drag-and-drop room builder that turns into a live Home Assistant dashboard<br>
 Or begin with an empty room and make it yours:
 
 - **Furnish it.** Drag in 22 items, from sofas and beds to lamps, radiators and windows. Turn, recolour and duplicate them.
+- **Make it fit.** Pull the round handles to resize a piece, or type its width, depth and height in centimetres to match your real furniture.
 - **Set the scene.** Change the size, wall colour, floor and viewing angle, and choose day, dusk or night.
 - **Light it.** Switch every lamp on and off as you design, and pick its light colour.
 - **Connect it.** Give a lamp its entity, such as `light.sofa_lamp`, and it becomes a button on your dashboard.
@@ -126,6 +127,7 @@ Ten lights have 1,024 on and off combinations, but need only ten glow pictures. 
 | <kbd>Delete</kbd> | Remove it |
 | <kbd>⌘ Z</kbd> / <kbd>Ctrl Z</kbd> | Undo (add <kbd>Shift</kbd> to redo) |
 | Double-click a lamp | Switch it on or off |
+| Pull a round handle | Resize the selected item |
 | Drag the background | Change the viewing angle |
 
 <br>

@@ -70,6 +70,15 @@ textarea { resize: vertical; margin-top: 8px; }
 .switch input::after { content: ''; position: absolute; inset: 3px auto 3px 3px; width: 16px; border-radius: 50%; background: var(--text); transition: translate .15s; }
 .switch input:checked { background: var(--amber); }
 .switch input:checked::after { translate: 16px; background: #3d2a08; }
+.size { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.size label { display: grid; gap: 4px; }
+.size span { color: var(--muted); font-size: 13px; }
+.size input { width: 100%; background: var(--ground); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; font-variant-numeric: tabular-nums; }
+.size input[aria-invalid=true] { border-color: var(--red); }
+fieldset small, .reset { display: inline-block; margin-top: 8px; }
+.reset { padding: 0; font-size: 13px; }
+.reset:hover:not(:disabled) { background: none; color: var(--text); }
+.measure { position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none; background: var(--mint); color: #10312c; font-weight: 650; border-radius: 99px; padding: 4px 11px; white-space: nowrap; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .back { align-self: flex-start; padding: 0; }
 .back:hover:not(:disabled) { background: none; color: var(--text); }

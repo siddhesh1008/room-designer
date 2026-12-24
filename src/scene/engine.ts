@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { baseHeight, CATALOG, TYPES, type FloorKind, type Item, type ItemType, type Mood, type Room } from '../model'
+import { baseHeight, CATALOG, sizeOf, stretchOf, TYPES, type FloorKind, type Item, type ItemType, type Mood, type Room, type Size } from '../model'
 import { useStore } from '../store'
 import { isEntityId, type Layer, type Marker } from '../export/yaml'
 import { build, dispose, type Built } from './furniture'
@@ -63,12 +63,14 @@ export class Engine {
   private nodes = new Map<string, Node>()
   private outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#7fe0d0', depthTest: false, transparent: true }))
   private outlineType = ''
+  private handles = [0, 1, 2].map(() => new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: '#7fe0d0', depthTest: false, transparent: true, toneMapped: false })))
+  private label = document.createElement('output')
   private ray = new THREE.Raycaster()
   private frame = 0
   private busy = false
   private queue: Promise<unknown> = Promise.resolve()
   private cleanup: (() => void)[] = []
-  private drag: { id: string; dx: number; dz: number; dy: number; height: number; saved: boolean } | { orbit: true; x: number; y: number; az: number; el: number; moved: boolean } | null = null
+  private drag: { id: string; axis: number; grow: Size; start: number; x: number; y: number; dx: number; dy: number; saved: boolean } | { id: string; dx: number; dz: number; dy: number; height: number; saved: boolean } | { orbit: true; x: number; y: number; az: number; el: number; moved: boolean } | null = null
 
   constructor(private host: HTMLElement) {
     const { renderer, scene, sun } = this
@@ -82,7 +84,10 @@ export class Engine {
     sun.shadow.radius = 5
     sun.shadow.normalBias = 0.03
     this.outline.renderOrder = 10
-    scene.add(this.hemi, sun, sun.target, this.shell, this.outline)
+    for (const h of this.handles) { h.renderOrder = 11; h.visible = false }
+    this.label.className = 'measure'; this.label.hidden = true
+    host.append(this.label)
+    scene.add(this.hemi, sun, sun.target, this.shell, this.outline, ...this.handles)
 
     const resize = new ResizeObserver(() => this.resize())
     resize.observe(host)
@@ -110,6 +115,7 @@ export class Engine {
     dispose(this.scene)
     this.renderer.dispose()
     this.renderer.domElement.remove()
+    this.label.remove()
   }
 
   // --- scene ---------------------------------------------------------------
@@ -120,7 +126,8 @@ export class Engine {
     const alive = new Set(items.map((i) => i.id))
     for (const [id, node] of this.nodes) if (!alive.has(id)) { this.scene.remove(node.group); dispose(node.group); this.nodes.delete(id) }
     for (const item of items) {
-      const key = `${item.type}|${item.color}|${item.glow}`
+      const stretch = stretchOf(item)
+      const key = `${item.type}|${item.color}|${item.glow}|${item.type === 'radiator' ? stretch[0] : ''}`
       let node = this.nodes.get(item.id)
       if (node?.key !== key) {
         if (node) { this.scene.remove(node.group); dispose(node.group) }
@@ -133,22 +140,24 @@ export class Engine {
       const spin = item.wall ? (item.wall === 'left' ? Math.PI / 2 : 0) : item.rot
       node.group.position.set(item.x, baseHeight(item, items, room), item.z)
       node.group.rotation.y = spin
+      node.group.scale.set(...stretch)
       node.group.traverse((o) => { if (o instanceof THREE.Mesh && (o.material as THREE.Material).name === 'sky') (o.material as THREE.MeshBasicMaterial).color.set(MOODS[room.mood].window) })
     }
     this.applyLights((i) => i.on)
     const node = selected ? this.nodes.get(selected) : undefined
     this.outline.visible = !!node
     if (node) {
-      const { size: [w, h, d], mount } = CATALOG[node.item.type]
-      if (this.outlineType !== node.item.type) {
+      const { mount } = CATALOG[node.item.type], [w, h, d] = sizeOf(node.item), shape = `${mount}|${w}|${h}|${d}`
+      if (this.outlineType !== shape) {
         this.outline.geometry.dispose()
         this.outline.geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 0.05, h + 0.03, d + 0.05))
         this.outline.geometry.translate(0, mount === 'wall' ? 0 : mount === 'ceiling' ? -h / 2 : h / 2, mount === 'wall' ? d / 2 : 0)
-        this.outlineType = node.item.type
+        this.outlineType = shape
       }
       this.outline.position.copy(node.group.position)
       this.outline.rotation.copy(node.group.rotation)
     }
+    this.placeHandles()
     this.invalidate()
   }
 
@@ -204,6 +213,55 @@ export class Engine {
     }
   }
 
+  /** The sides that can be pulled: the ones facing the viewer, so the far side stays put. */
+  private grips(item: Item): { axis: number; grow: Size; at: THREE.Vector3; dir: THREE.Vector3 }[] {
+    const { items, room } = useStore.getState(), { mount, size: natural } = CATALOG[item.type], [w, h, d] = sizeOf(item)
+    const turn = new THREE.Euler(0, item.wall ? (item.wall === 'left' ? Math.PI / 2 : 0) : item.rot, 0)
+    const view = this.camera.getWorldDirection(new THREE.Vector3()).negate()
+    const middle = new THREE.Vector3(0, mount === 'wall' ? 0 : mount === 'ceiling' ? -h / 2 : h / 2, mount === 'wall' ? d / 2 : 0)
+    const origin = new THREE.Vector3(item.x, baseHeight(item, items, room), item.z)
+    return [w, h, d].flatMap((length, axis) => {
+      // Too thin to pull by hand: rugs, pictures and the like still have a number field.
+      if (natural[axis] < 0.05 || (axis === 2 && mount === 'wall')) return []
+      const local = new THREE.Vector3().setComponent(axis, 1)
+      const sign = axis === 1 ? (mount === 'ceiling' ? -1 : 1) : local.clone().applyEuler(turn).dot(view) < 0 ? -1 : 1
+      const grow: Size = [0, 0, 0]; grow[axis] = sign
+      return [{ axis, grow, dir: local.multiplyScalar(sign).applyEuler(turn), at: middle.clone().addScaledVector(new THREE.Vector3().setComponent(axis, sign), length / 2).applyEuler(turn).add(origin) }]
+    })
+  }
+
+  private get perPixel() { return (this.camera.top - this.camera.bottom) / Math.max(1, this.host.clientHeight) }
+
+  private screen(p: THREE.Vector3): [number, number] {
+    const q = p.clone().project(this.camera)
+    return [((q.x + 1) / 2) * this.host.clientWidth, ((1 - q.y) / 2) * this.host.clientHeight]
+  }
+
+  private placeHandles() {
+    const { items, selected } = useStore.getState(), item = items.find((i) => i.id === selected)
+    const grips = item && !this.busy ? this.grips(item) : [], unit = this.perPixel
+    this.handles.forEach((handle, n) => {
+      const grip = grips[n]
+      handle.visible = !!grip
+      if (grip) { handle.position.copy(grip.at).addScaledVector(grip.dir, 12 * unit); handle.scale.setScalar(6.5 * unit) }
+    })
+  }
+
+  /** The handle under the pointer, with how far a metre along it moves on screen. */
+  private gripAt(e: { clientX: number; clientY: number }) {
+    const { items, selected } = useStore.getState(), item = items.find((i) => i.id === selected)
+    if (!item) return
+    const box = this.renderer.domElement.getBoundingClientRect(), px = e.clientX - box.left, py = e.clientY - box.top
+    let best: { item: Item; axis: number; grow: Size; dx: number; dy: number } | undefined, near = 13
+    this.grips(item).forEach((grip, n) => {
+      const [x, y] = this.screen(this.handles[n].position), distance = Math.hypot(x - px, y - py)
+      if (distance >= near) return
+      const [a, b] = this.screen(grip.at), [c, d] = this.screen(grip.at.clone().add(grip.dir))
+      near = distance; best = { item, axis: grip.axis, grow: grip.grow, dx: c - a, dy: d - b }
+    })
+    return best
+  }
+
   /** Points the camera at the room and returns the picture's width divided by its height. */
   private frameRoom(room: Room, exportShape?: 'tight' | 'wide') {
     const az = THREE.MathUtils.degToRad(room.azimuth), el = THREE.MathUtils.degToRad(room.elevation)
@@ -229,6 +287,7 @@ export class Engine {
     }
     Object.assign(this.camera, { left: cx - w / 2, right: cx + w / 2, top: cy + h / 2, bottom: cy - h / 2 })
     this.camera.updateProjectionMatrix()
+    this.placeHandles()
     return w / h
   }
 
@@ -267,8 +326,14 @@ export class Engine {
 
   private down(e: PointerEvent) {
     if (e.button !== 0) return
-    const item = this.hit(e), { room, select } = useStore.getState()
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    const grip = this.gripAt(e)
+    if (grip) {
+      this.drag = { id: grip.item.id, axis: grip.axis, grow: grip.grow, start: sizeOf(grip.item)[grip.axis], x: e.clientX, y: e.clientY, dx: grip.dx, dy: grip.dy, saved: false }
+      this.measure(e)
+      return
+    }
+    const item = this.hit(e), { room, select } = useStore.getState()
     if (!item) {
       this.drag = { orbit: true, x: e.clientX, y: e.clientY, az: room.azimuth, el: room.elevation, moved: false }
       return
@@ -284,7 +349,22 @@ export class Engine {
   private moveTo(e: PointerEvent) {
     const { drag } = this, s = useStore.getState()
     if (!drag) {
-      if (e.target === this.renderer.domElement) this.renderer.domElement.style.cursor = this.hit(e) ? 'grab' : 'default'
+      if (e.target !== this.renderer.domElement) return
+      const grip = this.gripAt(e)
+      this.renderer.domElement.style.cursor = !grip ? (this.hit(e) ? 'grab' : 'default') : Math.abs(grip.dx) < 1 ? 'ns-resize' : grip.dx * grip.dy > 0 ? 'nwse-resize' : 'nesw-resize'
+      return
+    }
+    if ('axis' in drag) {
+      const item = s.items.find((i) => i.id === drag.id)
+      if (!item) return
+      const pulled = ((e.clientX - drag.x) * drag.dx + (e.clientY - drag.y) * drag.dy) / (drag.dx ** 2 + drag.dy ** 2)
+      const step = drag.start < 0.5 ? 0.01 : GRID, size = [...sizeOf(item)] as Size
+      const next = Math.round((drag.start + pulled) / step) * step
+      if (!drag.saved && Math.abs(next - drag.start) < step * 0.75) return
+      if (!drag.saved) { s.checkpoint(); drag.saved = true }
+      size[drag.axis] = next
+      s.resize(item.id, size, drag.grow)
+      this.measure(e)
       return
     }
     if ('orbit' in drag) {
@@ -321,6 +401,18 @@ export class Engine {
   private up() {
     if (this.drag && 'orbit' in this.drag && !this.drag.moved) useStore.getState().select(null)
     this.drag = null
+    this.label.hidden = true
+  }
+
+  /** Shows the size next to the pointer while a handle is pulled. */
+  private measure(e: { clientX: number; clientY: number }) {
+    const { drag } = this
+    if (!drag || !('axis' in drag)) return
+    const item = useStore.getState().items.find((i) => i.id === drag.id), box = this.host.getBoundingClientRect()
+    if (!item) return
+    this.label.textContent = `${['Width', 'Height', 'Depth'][drag.axis]} ${Math.round(sizeOf(item)[drag.axis] * 100)} cm`
+    this.label.style.translate = `${e.clientX - box.left + 16}px ${e.clientY - box.top - 34}px`
+    this.label.hidden = false
   }
 
   /** Called while a catalogue tile is dragged; creates the item once the pointer is over the room. */
@@ -430,7 +522,7 @@ export class Engine {
       const inset = (v: number) => THREE.MathUtils.clamp(v, 0.06, 0.94)
       const markers = items.filter(linked).map((item): Marker => {
         const def = CATALOG[item.type]
-        const p = new THREE.Vector3(item.x, baseHeight(item, items, room) + def.anchor, item.z).project(this.camera)
+        const p = new THREE.Vector3(item.x, baseHeight(item, items, room) + def.anchor * stretchOf(item)[1], item.z).project(this.camera)
         return { entity: item.entity, left: inset((p.x + 1) / 2), top: inset((1 - p.y) / 2), icon: def.icon }
       })
       return { base, layers, markers, aspect, bytes: base.length + layers.reduce((n, l) => n + l.image.length, 0) }

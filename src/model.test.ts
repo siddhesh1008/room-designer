@@ -1,7 +1,7 @@
 import { load } from 'js-yaml'
 import { describe, expect, it } from 'vitest'
 import { isActive, parseEntities, toYaml } from './export/yaml'
-import { CATALOG, clampItem, findSpot, halfExtents, hostOf, makeItem, moveItem, TEMPLATES, TYPES } from './model'
+import { baseHeight, CATALOG, clampItem, findSpot, halfExtents, hostOf, makeItem, moveItem, resizeItem, sizeLimits, sizeOf, TEMPLATES, TYPES, type Size } from './model'
 
 const { room } = TEMPLATES['Living room']()
 
@@ -25,6 +25,42 @@ describe('room model', () => {
   })
   it('ships templates whose items already fit', () => {
     for (const make of Object.values(TEMPLATES)) { const d = make(); for (const i of d.items) expect(clampItem(i, d.room)).toEqual(i) }
+  })
+})
+
+describe('resizing', () => {
+  const one = (item: ReturnType<typeof makeItem>, size: Size, grow?: Size) => resizeItem([item], item.id, size, room, grow)[0]
+  it('keeps the far side in place when a side is pulled', () => {
+    for (const rot of [0, 0.6, Math.PI / 2]) {
+      const desk = makeItem('desk', { rot }), wide = one(desk, [1.8, 0.74, 0.68], [1, 0, 0])
+      const left = (i: typeof desk) => [i.x - (Math.cos(rot) * sizeOf(i)[0]) / 2, i.z + (Math.sin(rot) * sizeOf(i)[0]) / 2]
+      expect(sizeOf(wide)[0]).toBeCloseTo(1.8)
+      left(wide).forEach((v, n) => expect(v).toBeCloseTo(left(desk)[n], 2))
+    }
+  })
+  it('stops at the wall instead of pushing the item away', () => {
+    const desk = makeItem('desk', { x: 1.5 }), wide = one(desk, [3, 0.74, 0.68], [1, 0, 0])
+    expect(wide.x - sizeOf(wide)[0] / 2).toBeCloseTo(0.8, 2)
+    expect(wide.x + sizeOf(wide)[0] / 2).toBeCloseTo(room.width / 2, 1)
+  })
+  it('keeps every item inside the room and its limits at extreme sizes', () => {
+    for (const type of TYPES) for (const rot of [0, 0.7, Math.PI / 2]) for (const v of [0.001, 50]) {
+      const item = one(makeItem(type, { rot }), [v, v, v]), { min, max } = sizeLimits(item, room)
+      sizeOf(item).forEach((s, n) => { expect(s).toBeGreaterThanOrEqual(min[n] - 0.002); expect(s).toBeLessThanOrEqual(max[n] + 0.002) })
+      expect(clampItem(item, room)).toEqual(item)
+      if (CATALOG[type].mount !== 'wall') { const [ex, ez] = halfExtents(item); expect(ex).toBeLessThanOrEqual(room.width / 2 + 0.002); expect(ez).toBeLessThanOrEqual(room.depth / 2 + 0.002) }
+    }
+  })
+  it('keeps a lamp standing on a table that shrinks, at its new height', () => {
+    const desk = makeItem('desk'), lamp = makeItem('tableLamp', { x: 0.6, z: 0.2 })
+    const items = resizeItem([desk, lamp], desk.id, [0.7, 0.5, 0.4], room)
+    expect(hostOf(items[1], items)?.id).toBe(desk.id)
+    expect(baseHeight(items[1], items, room)).toBeCloseTo(0.5)
+  })
+  it('keeps doors and radiators on the floor, and forgets a standard size', () => {
+    const door = one(makeItem('door'), [0.92, 1.8, 0.08])
+    expect(door.y - 0.9).toBeCloseTo(0)
+    expect(one(door, CATALOG.door.size).size).toBeUndefined()
   })
 })
 
