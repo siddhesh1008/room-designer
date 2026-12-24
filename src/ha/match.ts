@@ -1,5 +1,8 @@
 import { CATALOG, type Item, type ItemType } from '../model'
 
+/** A heating zone covers a whole room, so its name says which room rather than what device. */
+const ANY_NAME = ['']
+
 export interface HaEntity { id: string; name: string }
 
 /** Names people tend to give each device, most specific first. */
@@ -9,6 +12,7 @@ const WORDS: Partial<Record<ItemType, string[]>> = {
   pendant: ['pendant', 'ceiling light', 'ceiling lights', 'ceiling lamp', 'ceiling', 'chandelier', 'main light'],
   wallLight: ['wall light', 'wall lights', 'wall lamp', 'sconce'],
   tv: ['tv', 'television'],
+  radiator: ANY_NAME,
   sensor: ['temperature'],
   window: ['window'],
   door: ['door'],
@@ -17,7 +21,7 @@ const WORDS: Partial<Record<ItemType, string[]>> = {
 const words = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
 const has = (text: string, phrase: string) => text.includes(words(phrase))
 
-/** Things worth connecting: lights, the TV, sensors, windows and doors, plus anything already connected. */
+/** Things worth connecting: lights, the TV, radiators, sensors, windows and doors, plus anything already connected. */
 export const connectable = (item: Item) => item.type in WORDS || !!item.entity
 
 /**
@@ -31,13 +35,15 @@ export function suggest(items: Item[], entities: HaEntity[], roomName: string): 
     const phrases = WORDS[item.type]
     if (!phrases || item.entity) continue
     const fits = entities
-      .filter((e) => CATALOG[item.type].domains.includes(e.id.split('.')[0]))
+      .filter((e) => (phrases === ANY_NAME ? ['climate'] : CATALOG[item.type].domains).includes(e.id.split('.')[0]))
       .map((e) => ({ id: e.id, text: words(`${e.name} ${e.id.split('.')[1]}`) }))
-      .map((e) => ({ ...e, rank: phrases.findIndex((p) => has(e.text, p)) }))
+      .map((e) => ({ ...e, rank: phrases.findIndex((p) => !p || has(e.text, p)) }))
       .filter((e) => e.rank >= 0)
       .sort((a, b) => a.rank - b.rank || a.id.localeCompare(b.id))
     const here = roomName.trim() ? fits.filter((e) => has(e.text, roomName)) : []
-    const pick = here.length ? here.find((e) => !taken.has(e.id)) : fits.length === 1 && !taken.has(fits[0].id) ? fits[0] : undefined
+    // Radiators in one room usually share one thermostat zone; everything else is matched once.
+    const free = (e: { id: string }) => phrases === ANY_NAME || !taken.has(e.id)
+    const pick = here.length ? here.find(free) : fits.length === 1 && free(fits[0]) ? fits[0] : undefined
     if (pick) { picks.set(item.id, pick.id); taken.add(pick.id) }
   }
   return picks

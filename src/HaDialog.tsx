@@ -89,7 +89,7 @@ function Setup({ engine }: { engine: Engine }) {
               )
             })}
           </ul>
-          <p className="hint">Lamps you don’t connect keep the look they have now.</p>
+          <p className="hint">Lamps and radiators you don’t connect keep the look they have now.</p>
         </fieldset>
       ) : <p className="hint">This room has no lamps or devices, so it will be a picture only.</p>}
       {found && <p>{found.existing ? <>This replaces the room on your <b>{name}</b> dashboard with this version.</> : <>This adds a new dashboard called <b>{name}</b>. Your other dashboards stay as they are.</>}</p>}

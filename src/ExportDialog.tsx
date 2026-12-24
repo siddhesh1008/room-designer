@@ -1,12 +1,12 @@
-import { mdiCeilingLight, mdiEye, mdiFloorLamp, mdiLamp, mdiTelevision, mdiWallSconce } from '@mdi/js'
+import { mdiCeilingLight, mdiEye, mdiFloorLamp, mdiLamp, mdiRadiator, mdiTelevision, mdiWallSconce } from '@mdi/js'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { isActive, isEntityId, isReading, isToggle, toYaml, type Format } from './export/yaml'
+import { isActive, isClimate, isEntityId, isReading, isToggle, toYaml, type Format } from './export/yaml'
 import { CATALOG } from './model'
 import { MAX_BYTES, type Engine, type Rendered } from './scene/engine'
 import { useStore } from './store'
 
 const ICONS: Record<string, string> = {
-  'mdi:floor-lamp': mdiFloorLamp, 'mdi:lamp': mdiLamp, 'mdi:ceiling-light': mdiCeilingLight, 'mdi:wall-sconce': mdiWallSconce, 'mdi:television': mdiTelevision,
+  'mdi:floor-lamp': mdiFloorLamp, 'mdi:lamp': mdiLamp, 'mdi:ceiling-light': mdiCeilingLight, 'mdi:wall-sconce': mdiWallSconce, 'mdi:television': mdiTelevision, 'mdi:radiator': mdiRadiator,
 }
 const size = (n: number) => (n < 1e6 ? `${Math.round(n / 1000)} KB` : `${(n / 1e6).toFixed(1)} MB`)
 
@@ -62,9 +62,10 @@ export function ExportDialog({ engine, onClose }: { engine: Engine; onClose: () 
           {result ? (
             <div className="card-preview" style={{ aspectRatio: result.aspect }}>
               <img src={result.base} alt={`${room.name} with its lights off`} />
-              {result.layers.filter((l) => isActive(l.entity, on.has(l.entity) ? 'on' : 'off')).map((l) => <img key={l.entity} className="layer" src={l.image} alt="" />)}
+              {result.layers.filter((l) => isActive(l.entity, on.has(l.entity) ? (isClimate(l.entity) ? 'heating' : 'on') : 'off')).map((l) => <img key={l.entity} className="layer" src={l.image} alt="" />)}
               {result.markers.map((m, n) => {
                 const at = { left: `${m.left * 100}%`, top: `${m.top * 100}%` }
+                if (isClimate(m.entity)) return <button key={n} className="reading" style={at} title={m.entity} aria-label={`${m.entity} heating`} aria-pressed={on.has(m.entity)} onClick={() => flip(m.entity)}>21.5°</button>
                 return isReading(m.entity)
                   ? <span key={n} className="reading" style={at} title={m.entity}>21.5 °C</span>
                   : <button key={n} className={on.has(m.entity) ? 'dot lit' : 'dot'} style={at} title={m.entity} aria-label={m.entity} aria-pressed={on.has(m.entity)} onClick={() => isToggle(m.entity) && flip(m.entity)}>
@@ -73,7 +74,7 @@ export function ExportDialog({ engine, onClose }: { engine: Engine; onClose: () 
               })}
             </div>
           ) : <p className="working">{error || 'Rendering your room…'}</p>}
-          <p className="hint">{result?.markers.length ? 'This is the finished card. Click a light to try it.' : 'This is the finished card. It has no controls yet, because nothing is connected to an entity.'}</p>
+          <p className="hint">{result?.markers.length ? 'This is the finished card. Click a lamp or radiator to try it.' : 'This is the finished card. It has no controls yet, because nothing is connected to an entity.'}</p>
         </section>
         <section className="steps">
           {!!unlinked.length && <p className="warn">Not connected: {name(unlinked)}. They will stay exactly as they look now. Select one in the room to give it an entity.</p>}

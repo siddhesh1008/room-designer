@@ -6,7 +6,7 @@ export type FloorKind = 'oak' | 'walnut' | 'tile' | 'carpet'
 export type ItemType =
   | 'sofa' | 'armchair' | 'bed' | 'coffeeTable' | 'nightstand' | 'desk' | 'chair' | 'diningTable'
   | 'bookshelf' | 'wardrobe' | 'tv' | 'rug' | 'plant'
-  | 'window' | 'door' | 'picture'
+  | 'window' | 'door' | 'picture' | 'radiator'
   | 'floorLamp' | 'tableLamp' | 'pendant' | 'wallLight' | 'sensor'
 
 export interface Item {
@@ -51,10 +51,12 @@ export interface Def {
   surface?: number
   /** Gives off light when its entity is on. */
   emits?: boolean
+  /** Its glow means "heating now" rather than a light being on. */
+  heat?: boolean
   icon?: string
   /** Default centre height for wall items. */
   hang?: number
-  /** Stands on the floor against a wall (doors). */
+  /** Stays at its default height on the wall (doors, radiators). */
   grounded?: boolean
   /** Marker height above the item's origin. */
   anchor: number
@@ -85,11 +87,13 @@ export const CATALOG: Record<ItemType, Def> = {
   wallLight: { name: 'Wall light', group: 'Lights', mount: 'wall', size: [0.2, 0.32, 0.18], color: '#efe3cd', emits: true, icon: 'mdi:wall-sconce', hang: 1.75, anchor: 0, domains: LIGHT },
   window: { name: 'Window', group: 'Walls & devices', mount: 'wall', size: [1.4, 1.2, 0.1], color: '#f2efe8', hang: 1.5, anchor: 0, domains: ['binary_sensor', 'cover'] },
   door: { name: 'Door', group: 'Walls & devices', mount: 'wall', size: [0.92, 2.06, 0.08], color: '#f2efe8', hang: 1.03, grounded: true, anchor: 0, domains: ['binary_sensor', 'lock', 'cover'] },
+  radiator: { name: 'Radiator', group: 'Walls & devices', mount: 'wall', size: [1.12, 0.6, 0.13], color: '#f4f3ee', emits: true, heat: true, icon: 'mdi:radiator', hang: 0.46, grounded: true, anchor: 0, domains: ['climate', 'switch'] },
   sensor: { name: 'Sensor', group: 'Walls & devices', mount: 'wall', size: [0.13, 0.13, 0.04], color: '#f7f7f5', hang: 1.45, anchor: 0, domains: ['sensor', 'binary_sensor', 'climate'] },
 }
 
 export const TYPES = Object.keys(CATALOG) as ItemType[]
 export const WARM = '#ffc58a'
+export const HEAT = '#ff7a3c'
 export const LIMITS = { min: 2.5, max: 8 }
 
 const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)))
@@ -102,7 +106,7 @@ export function makeItem(type: ItemType, patch: Partial<Item> = {}): Item {
   const def = CATALOG[type]
   return {
     id: newId(), type, x: 0, y: def.hang ?? 0, z: 0, rot: 0, color: def.color, entity: '', on: false,
-    ...(def.emits ? { glow: type === 'tv' ? '#8fb8ff' : WARM } : {}),
+    ...(def.emits ? { glow: def.heat ? HEAT : type === 'tv' ? '#8fb8ff' : WARM } : {}),
     ...(def.mount === 'wall' ? { wall: 'back' as const } : {}),
     ...patch,
   }
@@ -121,7 +125,7 @@ export function clampItem(item: Item, room: Room): Item {
   const hw = room.width / 2, hd = room.depth / 2
   if (def.mount === 'wall') {
     const [w, h] = def.size
-    const y = def.grounded ? h / 2 : clamp(item.y, h / 2 + 0.05, room.height - h / 2 - 0.05)
+    const y = def.grounded ? def.hang! : clamp(item.y, h / 2 + 0.05, room.height - h / 2 - 0.05)
     return item.wall === 'left'
       ? { ...item, x: -hw, y: round(y), z: round(clamp(item.z, -hd + w / 2, hd - w / 2)) }
       : { ...item, z: -hd, y: round(y), x: round(clamp(item.x, -hw + w / 2, hw - w / 2)) }
@@ -168,23 +172,36 @@ export function moveItem(items: Item[], id: string, patch: Partial<Item>, room: 
   })
 }
 
+/** Whether a wall item overlaps another one, or a radiator would end up behind furniture. */
+function blocked(item: Item, items: Item[]): boolean {
+  const [w, h, d] = CATALOG[item.type].size, back = item.wall === 'back'
+  const along = back ? item.x : item.z
+  return items.some((o) => {
+    const od = CATALOG[o.type]
+    if (od.mount === 'wall') return o.wall === item.wall && Math.abs((back ? o.x : o.z) - along) < (od.size[0] + w) / 2 && Math.abs(o.y - item.y) < (od.size[1] + h) / 2
+    if (item.type !== 'radiator' || od.mount !== 'floor' || o.type === 'rug') return false
+    const [ex, ez] = halfExtents(o)
+    return Math.abs((back ? o.x : o.z) - along) < (back ? ex : ez) + w / 2 && Math.abs((back ? o.z : o.x) - (back ? item.z : item.x)) < (back ? ez : ex) + d
+  })
+}
+
 /** First reasonably free spot for a newly added item. */
 export function findSpot(item: Item, items: Item[], room: Room): Item {
   const def = CATALOG[item.type]
   const hw = room.width / 2, hd = room.depth / 2
+  if (item.type === 'radiator') {
+    // Radiators usually hang under a window.
+    for (const w of items.filter((i) => i.type === 'window')) {
+      const c = clampItem({ ...item, wall: w.wall, x: w.x, z: w.z }, room)
+      if (!blocked(c, items)) return c
+    }
+  }
   if (def.mount === 'wall') {
     for (const wall of ['back', 'left'] as const) {
       const half = wall === 'back' ? hw : hd
       for (let a = 0; a <= half; a += 0.2) for (const along of [a, -a]) {
         const c = clampItem({ ...item, wall, x: along, z: along }, room)
-        const pos = wall === 'back' ? c.x : c.z
-        const free = items.every((o) => {
-          const od = CATALOG[o.type]
-          if (od.mount !== 'wall' || o.wall !== wall) return true
-          const op = wall === 'back' ? o.x : o.z
-          return Math.abs(op - pos) >= (od.size[0] + def.size[0]) / 2 || Math.abs(o.y - c.y) >= (od.size[1] + def.size[1]) / 2
-        })
-        if (free) return c
+        if (!blocked(c, items)) return c
       }
     }
     return clampItem(item, room)

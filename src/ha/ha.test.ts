@@ -72,6 +72,12 @@ describe('suggestions', () => {
     expect(suggest([lamp], all, 'Den').size).toBe(0)
     expect(suggest([lamp], [all[0]], 'Den').get(lamp.id)).toBe('light.a')
   })
+  it('gives every radiator in a room the zone of that room', () => {
+    const a = makeItem('radiator'), b = makeItem('radiator')
+    const all = [{ id: 'climate.bath', name: 'Bath' }, { id: 'climate.den', name: 'Den' }, { id: 'switch.den', name: 'Den' }]
+    expect([...suggest([a, b], all, 'Den').values()]).toEqual(['climate.den', 'climate.den'])
+    expect(suggest([a], all, 'Attic').size).toBe(0)
+  })
   it('matches the kind of device, once each, and keeps existing choices', () => {
     const all = [{ id: 'light.tv', name: 'TV backlight' }, { id: 'media_player.tv', name: 'TV' }]
     expect(suggest([tv], all, 'Den').get(tv.id)).toBe('media_player.tv')

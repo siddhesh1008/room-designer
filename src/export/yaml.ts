@@ -20,36 +20,44 @@ const percent = (v: number) => `${Math.round(v * 1000) / 10}%`
 
 /** Whether a layer shows, matching the state images written into the YAML. */
 export const isActive = (entity: string, state: string) =>
-  domainOf(entity) === 'media_player' ? !INACTIVE.includes(state) : state === 'on'
+  domainOf(entity) === 'media_player' ? !INACTIVE.includes(state) : state === (domainOf(entity) === 'climate' ? 'heating' : 'on')
 
 export const isReading = (entity: string) => ['sensor', 'number', 'input_number', 'input_select', 'select'].includes(domainOf(entity))
+export const isClimate = (entity: string) => domainOf(entity) === 'climate'
 export const isToggle = (entity: string) => TOGGLE.includes(domainOf(entity))
 
 export function buildCard({ base, layers, markers, aspect }: CardInput) {
   // An empty picture with the room's proportions, shown while a light is off.
   const blank = `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 ${Math.round(1000 / aspect)}"/>`)}`
+  const cover = { top: '50%', left: '50%', width: '100%', 'mix-blend-mode': 'screen', 'pointer-events': 'none' }
+  const still = { tap_action: { action: 'none' }, hold_action: { action: 'none' } }
   return {
     type: 'picture-elements',
     image: base,
     elements: [
-      ...layers.map(({ entity, image }) => ({
+      ...layers.map(({ entity, image }) => isClimate(entity) ? {
+        // A thermostat's state is its mode (auto, heat, off). Whether it is heating right now is an
+        // attribute, which only a condition can read.
+        type: 'conditional',
+        conditions: [{ condition: 'state', entity, attribute: 'hvac_action', state: 'heating' }],
+        elements: [{ type: 'image', image, ...still, style: cover }],
+      } : {
         type: 'image',
         entity,
-        // Uses state images rather than a conditional element: those are matched in the browser,
-        // while recent Home Assistant versions evaluate conditions on the server.
+        // State images are the simplest form and work in every Home Assistant version.
         ...(domainOf(entity) === 'media_player'
           ? { image, state_image: Object.fromEntries(INACTIVE.map((state) => [state, blank])) }
           : { image: blank, state_image: { on: image } }),
-        tap_action: { action: 'none' },
-        hold_action: { action: 'none' },
+        ...still,
         // "screen" adds the layer's light on top of the room, so any mix of lamps works.
-        style: { top: '50%', left: '50%', width: '100%', 'mix-blend-mode': 'screen', 'pointer-events': 'none' },
-      })),
+        style: cover,
+      }),
       ...markers.map(({ entity, left, top, icon }) => {
         const at = { top: percent(top), left: percent(left) }
-        if (isReading(entity)) return {
+        if (isReading(entity) || isClimate(entity)) return {
           type: 'state-label',
           entity,
+          ...(isClimate(entity) ? { attribute: 'current_temperature', suffix: '°' } : {}),
           style: { ...at, color: '#ffffff', background: 'rgba(22,24,32,0.72)', 'border-radius': '999px', 'font-size': '13px', 'line-height': '1' },
         }
         return {

@@ -28,6 +28,24 @@ describe('room model', () => {
   })
 })
 
+describe('radiators', () => {
+  it('go under a free window, and never behind furniture', () => {
+    const win = makeItem('window', { wall: 'left', z: 0.4 })
+    const under = findSpot(makeItem('radiator'), [win], room)
+    expect([under.wall, under.z, under.y]).toEqual(['left', 0.4, CATALOG.radiator.hang])
+    const sofa = clampItem(makeItem('sofa', { x: -9, z: 0.4, rot: Math.PI / 2 }), room)
+    const spot = findSpot(makeItem('radiator'), [win, sofa], room)
+    expect(spot.wall === 'left' && Math.abs(spot.z - 0.4) < 1.6).toBe(false)
+  })
+  it('glow from the heating action and show the measured temperature', () => {
+    const card: any = load(toYaml({ aspect: 1, base: 'b', layers: [{ entity: 'climate.den', image: 'x' }], markers: [{ entity: 'climate.den', left: 0.5, top: 0.5 }] }, 'card', 'Den'))
+    expect(card.elements[0]).toMatchObject({ type: 'conditional', conditions: [{ entity: 'climate.den', attribute: 'hvac_action', state: 'heating' }] })
+    expect(card.elements[1]).toMatchObject({ type: 'state-label', attribute: 'current_temperature' })
+    expect(isActive('climate.den', 'heating')).toBe(true)
+    expect(isActive('climate.den', 'auto')).toBe(false)
+  })
+})
+
 describe('export', () => {
   const input = {
     aspect: 1.2,

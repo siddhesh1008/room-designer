@@ -49,7 +49,7 @@ export const useStore = create<State>((set, get) => {
     add: (type, at) => {
       get().checkpoint()
       const { items, room } = get()
-      const fresh = makeItem(type, { on: !!CATALOG[type].emits, ...at })
+      const fresh = makeItem(type, { on: !!CATALOG[type].emits && !CATALOG[type].heat, ...at })
       const item = at ? clampItem(fresh, room) : findSpot(fresh, items, room)
       set({ items: [...items, item], selected: item.id })
       return item.id
@@ -68,7 +68,7 @@ export const useStore = create<State>((set, get) => {
       set((s) => ({ items: [...s.items, copy], selected: copy.id }))
     },
     select: (selected) => set({ selected }),
-    setLights: (on) => set((s) => ({ items: s.items.map((i) => (CATALOG[i.type].emits ? { ...i, on } : i)) })),
+    setLights: (on) => set((s) => ({ items: s.items.map((i) => (CATALOG[i.type].emits && !CATALOG[i.type].heat ? { ...i, on } : i)) })),
     setEntities: (entities) => set({ entities }),
     load: (design) => { get().checkpoint(); set({ ...design, selected: null }) },
     undo: () => step('past', 'future'),

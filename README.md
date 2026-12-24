@@ -18,9 +18,9 @@ A drag-and-drop room builder that turns into a live Home Assistant dashboard<br>
 
 <div align="center">
 
-<a href="docs/demo.mp4"><img src="docs/demo.webp" width="100%" alt="Demo: an empty room is furnished by dragging, switched to night and added to Home Assistant with one button, where tapping the lamps lights the room"></a>
+<a href="docs/demo.mp4"><img src="docs/demo.webp" width="100%" alt="Demo: an empty room is furnished by dragging, switched to night and added to Home Assistant with one button, where tapping the lamps lights the room and turning up the thermostat makes the radiator glow"></a>
 
-<sub>From an empty room to a live Home Assistant dashboard in 35 seconds.</sub>
+<sub>From an empty room to a live Home Assistant dashboard in 43 seconds.</sub>
 
 <a href="docs/demo.mp4"><b>Open the full-quality video</b></a>
 
@@ -45,10 +45,11 @@ A drag-and-drop room builder that turns into a live Home Assistant dashboard<br>
 
 Or begin with an empty room and make it yours:
 
-- **Furnish it.** Drag in 21 items, from sofas and beds to lamps, windows and sensors. Turn, recolour and duplicate them.
+- **Furnish it.** Drag in 22 items, from sofas and beds to lamps, radiators and windows. Turn, recolour and duplicate them.
 - **Set the scene.** Change the size, wall colour, floor and viewing angle, and choose day, dusk or night.
 - **Light it.** Switch every lamp on and off as you design, and pick its light colour.
 - **Connect it.** Give a lamp its entity, such as `light.sofa_lamp`, and it becomes a button on your dashboard.
+- **Heat it.** Hang a radiator under the window and connect its thermostat, such as tado. It shows the room's temperature, glows while it's heating, and opens the thermostat when tapped.
 - **Try it first.** Click through the finished card before you copy anything.
 
 <br>
@@ -131,6 +132,7 @@ Ten lights have 1,024 on and off combinations, but need only ten glow pictures. 
 
 ## Good to know
 
+- The heating glow needs a recent version of Home Assistant. Older ones still show the temperature.
 - Lights show as on or off. Live brightness and colour changes don't appear in the picture.
 - Home Assistant won't save more than 4 MB at once. The export lowers its picture quality if it gets close.
 - Your design is saved in the browser you made it in.

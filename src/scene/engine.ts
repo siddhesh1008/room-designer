@@ -198,8 +198,9 @@ export class Engine {
       if (!node.light) continue
       const lit = isOn(node.item)
       node.light.visible = lit
-      node.light.castShadow = lit && shadows++ < 6
-      for (const m of node.glowing) m.emissiveIntensity = lit ? (node.item.type === 'tv' ? 0.85 : 1.15) : 0
+      const { heat } = CATALOG[node.item.type]
+      node.light.castShadow = lit && !heat && shadows++ < 6
+      for (const m of node.glowing) m.emissiveIntensity = lit ? (heat ? 0.34 : node.item.type === 'tv' ? 0.85 : 1.15) : 0
     }
   }
 

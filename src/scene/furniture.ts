@@ -229,6 +229,29 @@ const BUILD: Record<ItemType, Builder> = {
     for (const y of [-0.88, 0.02]) k.box(0.58, 0.78, 0.012, mat(tint(c, -0.07), 0.6), 0, y, 0.06, 0.005)
     k.box(0.11, 0.02, 0.025, mat(BRASS, 0.35, 0.7), 0.29, -0.03, 0.085, 0.009)
   },
+  /** A compact panel radiator with a smart thermostat on its valve. */
+  radiator(k, c, glow) {
+    const steel = mat(c, 0.45), slot = mat('#4a4d52', 0.8), pipe = mat('#d9d8d3', 0.35, 0.3), white = mat('#fbfbf9', 0.4)
+    glow.roughness = 0.45
+    k.box(0.98, 0.56, 0.02, steel, -0.05, -0.29, 0.025, 0.006)
+    k.box(0.98, 0.58, 0.022, glow, -0.05, -0.3, 0.106, 0.008)
+    const rib = new THREE.BoxGeometry(0.017, 0.5, 0.012)
+    for (let n = 0; n < 27; n++) k.add(rib, glow, -0.504 + n * 0.035, -0.01, 0.119)
+    // Side covers and the grille on top.
+    for (const x of [-0.542, 0.442]) k.box(0.012, 0.58, 0.1, steel, x, -0.3, 0.066, 0.004)
+    k.box(0.97, 0.008, 0.075, slot, -0.05, 0.272, 0.062, 0.002)
+    const slat = new THREE.BoxGeometry(0.012, 0.01, 0.08)
+    for (let n = 0; n < 32; n++) k.add(slat, steel, -0.515 + n * 0.03, 0.284, 0.062)
+    for (const z of [0.022, 0.102]) k.box(0.98, 0.016, 0.01, steel, -0.05, 0.276, z, 0.003)
+    for (const x of [0.36, 0.41]) k.cyl(0.009, 0.009, 0.17, pipe, x, -0.46, 0.066)
+    // Thermostat head, sideways on the valve, with its small display.
+    const turned = (m: THREE.Mesh, x: number) => { m.position.set(x, 0.215, 0.066); m.rotation.z = Math.PI / 2 }
+    turned(k.cyl(0.013, 0.013, 0.03, mat('#b9bcc0', 0.35, 0.7)), 0.458)
+    turned(k.cyl(0.027, 0.027, 0.08, white), 0.512)
+    turned(k.cyl(0.0275, 0.0275, 0.004, mat('#c9ccd0', 0.4)), 0.486)
+    k.box(0.03, 0.016, 0.003, mat('#3b3f46', 0.3), 0.518, 0.207, 0.0925, 0.001)
+    return { at: [-0.05, -0.05, 0.34], power: 0.6 }
+  },
   sensor(k, c) {
     const face = k.cyl(0.062, 0.065, 0.028, mat(c, 0.4), 0, 0, 0.014); face.position.y = 0; face.rotation.x = Math.PI / 2
     const ring = k.cyl(0.04, 0.04, 0.004, mat('#3f6470', 0.4), 0, 0, 0.03); ring.position.y = 0; ring.rotation.x = Math.PI / 2

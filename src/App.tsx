@@ -91,12 +91,12 @@ function ItemPanel({ item }: { item: Item }) {
         <input list="entities" spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder={`${def.domains[0]}.example`} value={item.entity} aria-invalid={!valid} onFocus={checkpoint} onChange={(e) => patch(item.id, { entity: e.target.value.trim().toLowerCase() })} />
         <datalist id="entities">{(matching.length ? matching : entities).map((e) => <option key={e} value={e} label={known.find((k) => k.id === e)?.name} />)}</datalist>
         <small className={valid ? '' : 'bad'}>
-          {valid ? (def.emits ? 'The room lights up when this is on, and tapping it switches it.' : 'Optional. Shows its state on the card.') : 'Use the form light.sofa_lamp.'}
+          {valid ? (def.heat ? 'The radiator glows while it is heating. Tapping it opens the thermostat.' : def.emits ? 'The room lights up when this is on, and tapping it switches it.' : 'Optional. Shows its state on the card.') : 'Use the form light.sofa_lamp.'}
         </small>
       </label>
-      {def.emits && <label className="switch"><span>On in the preview</span><input type="checkbox" role="switch" checked={item.on} onChange={(e) => patch(item.id, { on: e.target.checked })} /></label>}
-      {def.emits && <Swatches label="Light colour" colors={GLOWS} value={item.glow} onPick={(glow) => set({ glow })} />}
-      <Swatches label={def.emits ? 'Lamp colour' : 'Colour'} colors={COLORS.map((c) => [c, c])} value={item.color} onPick={(color) => set({ color })} />
+      {def.emits && <label className="switch"><span>{def.heat ? 'Heating in the preview' : 'On in the preview'}</span><input type="checkbox" role="switch" checked={item.on} onChange={(e) => patch(item.id, { on: e.target.checked })} /></label>}
+      {def.emits && !def.heat && <Swatches label="Light colour" colors={GLOWS} value={item.glow} onPick={(glow) => set({ glow })} />}
+      <Swatches label={def.emits && !def.heat ? 'Lamp colour' : 'Colour'} colors={COLORS.map((c) => [c, c])} value={item.color} onPick={(color) => set({ color })} />
       <div className="actions">
         {!item.wall && <button onClick={() => { checkpoint(); move(item.id, { rot: item.rot - Math.PI / 4 }) }}>Turn <kbd>R</kbd></button>}
         {item.wall && <button onClick={() => { checkpoint(); move(item.id, { wall: item.wall === 'back' ? 'left' : 'back', x: item.z, z: item.x }) }}>Other wall</button>}
@@ -118,6 +118,7 @@ export function App() {
   const { room, items, selected, past, future, add, load, undo, redo, setRoom, setLights, patch, checkpoint } = useStore()
   const item = items.find((i) => i.id === selected)
   const lamps = items.filter((i) => CATALOG[i.type].emits)
+  const anyOn = lamps.some((l) => l.on && !CATALOG[l.type].heat)
   const names = new Map<string, number>()
 
   useEffect(() => {
@@ -130,7 +131,7 @@ export function App() {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLElement && e.target.matches('input, textarea, select')
+      const typing = e.target instanceof HTMLElement && e.target.matches('input:not([type=checkbox]), textarea, select')
       if (typing || document.querySelector('dialog[open]')) return
       const s = useStore.getState(), k = e.key.toLowerCase()
       if (e.metaKey || e.ctrlKey) {
@@ -207,7 +208,7 @@ export function App() {
         <div className="lights" aria-label="Light preview">
           {lamps.length ? (
             <>
-              <button onClick={() => setLights(!lamps.some((l) => l.on))}>{lamps.some((l) => l.on) ? 'All off' : 'All on'}</button>
+              {lamps.some((l) => !CATALOG[l.type].heat) && <button onClick={() => setLights(!anyOn)}>{anyOn ? 'All off' : 'All on'}</button>}
               {lamps.map((l) => {
                 const n = (names.get(l.type) ?? 0) + 1
                 names.set(l.type, n)
