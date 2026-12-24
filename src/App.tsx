@@ -3,7 +3,7 @@ import { ExportDialog } from './ExportDialog'
 import { isEntityId, parseEntities } from './export/yaml'
 import { HaDialog } from './HaDialog'
 import { isReturning, useHa } from './ha/client'
-import { CATALOG, LIMITS, sizeLimits, sizeOf, TEMPLATES, TYPES, type FloorKind, type Item, type ItemType, type Mood, type Size } from './model'
+import { CATALOG, LIMITS, sizeLimits, sizeOf, standardSize, TEMPLATES, TYPES, type FloorKind, type Item, type ItemType, type Mood, type Seats, type Size } from './model'
 import { Engine } from './scene/engine'
 import { useStore } from './store'
 
@@ -75,6 +75,7 @@ function RoomPanel() {
   )
 }
 
+const SEATS: [`${Seats}`, string][] = [['2', '2 people'], ['3', '3 people'], ['4', '4 people']]
 const SIDES: [string, number][] = [['Width', 0], ['Depth', 2], ['Height', 1]]
 
 function SizeFields({ item }: { item: Item }) {
@@ -110,13 +111,13 @@ function SizeFields({ item }: { item: Item }) {
       </div>
       {draft && outside(draft.axis, draft.text)
         ? <small className="bad">Use {low(draft.axis)} to {high(draft.axis)} cm.</small>
-        : item.size && <button className="quiet reset" onClick={() => { checkpoint(); resize(item.id, CATALOG[item.type].size) }}>Use standard size</button>}
+        : item.size && <button className="quiet reset" onClick={() => { checkpoint(); resize(item.id, standardSize(item)) }}>Use standard size</button>}
     </fieldset>
   )
 }
 
 function ItemPanel({ item }: { item: Item }) {
-  const { patch, move, remove, duplicate, select, checkpoint, entities } = useStore()
+  const { patch, move, setSeats, remove, duplicate, select, checkpoint, entities } = useStore()
   const known = useHa((s) => s.entities)
   const def = CATALOG[item.type]
   const set = (p: Partial<Item>) => { checkpoint(); patch(item.id, p) }
@@ -135,6 +136,7 @@ function ItemPanel({ item }: { item: Item }) {
         </small>
       </label>
       {def.emits && <label className="switch"><span>{def.heat ? 'Heating in the preview' : 'On in the preview'}</span><input type="checkbox" role="switch" checked={item.on} onChange={(e) => patch(item.id, { on: e.target.checked })} /></label>}
+      {item.type === 'sofa' && <Segments label="Sofa for" options={SEATS} value={`${item.seats ?? 3}`} onPick={(n) => setSeats(item.id, +n as Seats)} />}
       <SizeFields item={item} />
       {def.emits && !def.heat && <Swatches label="Light colour" colors={GLOWS} value={item.glow} onPick={(glow) => set({ glow })} />}
       <Swatches label={def.emits && !def.heat ? 'Lamp colour' : 'Colour'} colors={COLORS.map((c) => [c, c])} value={item.color} onPick={(color) => set({ color })} />

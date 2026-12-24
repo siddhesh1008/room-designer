@@ -9,6 +9,8 @@ export type ItemType =
   | 'window' | 'door' | 'picture' | 'radiator'
   | 'floorLamp' | 'tableLamp' | 'pendant' | 'wallLight' | 'sensor'
 
+export type Seats = 2 | 3 | 4
+
 /** width, height, depth in metres */
 export type Size = [number, number, number]
 
@@ -21,8 +23,10 @@ export interface Item {
   /** Radians around the vertical axis. Ignored for wall items. */
   rot: number
   wall?: 'back' | 'left'
-  /** Only set when it differs from the catalogue. */
+  /** Only set when it differs from the standard size. */
   size?: Size
+  /** Sofas only: how many people it is for. Three when not set. */
+  seats?: Seats
   color: string
   glow?: string
   entity: string
@@ -116,13 +120,24 @@ export function makeItem(type: ItemType, patch: Partial<Item> = {}): Item {
   }
 }
 
-export const sizeOf = (item: Pick<Item, 'type' | 'size'>): Size => item.size ?? CATALOG[item.type].size
+type Sized = Pick<Item, 'type' | 'size' | 'seats'>
+const SOFA_WIDTH: Record<Seats, number> = { 2: 1.6, 3: 2.1, 4: 2.7 }
+
+/** The size an item has before anyone resizes it. */
+export function standardSize({ type, seats }: Sized): Size {
+  const { size } = CATALOG[type]
+  return type === 'sofa' && seats ? [SOFA_WIDTH[seats], size[1], size[2]] : size
+}
+export const sizeOf = (item: Sized): Size => item.size ?? standardSize(item)
 /** How much an item is stretched along each of its own axes. */
-export const stretchOf = (item: Pick<Item, 'type' | 'size'>) => sizeOf(item).map((v, n) => v / CATALOG[item.type].size[n]) as Size
+export const stretchOf = (item: Sized) => {
+  const standard = standardSize(item)
+  return sizeOf(item).map((v, n) => v / standard[n]) as Size
+}
 
 /** Smallest and largest size an item may have in this room, given its other dimensions. */
 export function sizeLimits(item: Item, room: Room): { min: Size; max: Size } {
-  const { size, mount, grounded, hang } = CATALOG[item.type], [w, , d] = sizeOf(item)
+  const { mount, grounded, hang } = CATALOG[item.type], size = standardSize(item), [w, , d] = sizeOf(item)
   const max = size.map((v) => v * 3) as Size
   if (mount === 'wall') {
     max[0] = Math.min(max[0], item.wall === 'left' ? room.depth : room.width)
@@ -233,7 +248,7 @@ export function resizeItem(items: Item[], id: string, size: Size, room: Room, gr
     t = low
   }
   const { size: made, ...rest } = clampItem(at(t), room)
-  const natural = CATALOG[old.type].size
+  const natural = standardSize(old)
   const next: Item = made!.every((v, n) => Math.abs(v - natural[n]) < 0.0005) ? rest : { ...rest, size: made }
   const now = sizeOf(next)
   return items.map((i) => {
@@ -243,6 +258,14 @@ export function resizeItem(items: Item[], id: string, size: Size, room: Room, gr
     const lx = (dx * c - dz * s) * (now[0] / before[0]), lz = (dx * s + dz * c) * (now[2] / before[2])
     return clampItem({ ...i, x: next.x + lx * c + lz * s, z: next.z - lx * s + lz * c }, room)
   })
+}
+
+/** Changes how many people a sofa is for. It gets that sofa's usual width and keeps its depth and height. */
+export function seatItem(items: Item[], id: string, seats: Seats, room: Room): Item[] {
+  const old = items.find((i) => i.id === id)
+  if (!old) return items
+  const size = sizeOf(old), next = { ...old, seats, size }
+  return resizeItem(items.map((i) => (i === old ? next : i)), id, [standardSize(next)[0], size[1], size[2]], room)
 }
 
 /** Whether a wall item overlaps another one, or a radiator would end up behind furniture. */

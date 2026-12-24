@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { baseHeight, CATALOG, sizeOf, stretchOf, TYPES, type FloorKind, type Item, type ItemType, type Mood, type Room, type Size } from '../model'
+import { baseHeight, CATALOG, sizeOf, standardSize, stretchOf, TYPES, type FloorKind, type Item, type ItemType, type Mood, type Room, type Size } from '../model'
 import { useStore } from '../store'
 import { isEntityId, type Layer, type Marker } from '../export/yaml'
 import { build, dispose, type Built } from './furniture'
@@ -127,7 +127,7 @@ export class Engine {
     for (const [id, node] of this.nodes) if (!alive.has(id)) { this.scene.remove(node.group); dispose(node.group); this.nodes.delete(id) }
     for (const item of items) {
       const stretch = stretchOf(item)
-      const key = `${item.type}|${item.color}|${item.glow}|${item.type === 'radiator' ? stretch[0] : ''}`
+      const key = `${item.type}|${item.color}|${item.glow}|${item.seats}|${item.type === 'radiator' ? stretch[0] : ''}`
       let node = this.nodes.get(item.id)
       if (node?.key !== key) {
         if (node) { this.scene.remove(node.group); dispose(node.group) }
@@ -215,7 +215,7 @@ export class Engine {
 
   /** The sides that can be pulled: the ones facing the viewer, so the far side stays put. */
   private grips(item: Item): { axis: number; grow: Size; at: THREE.Vector3; dir: THREE.Vector3 }[] {
-    const { items, room } = useStore.getState(), { mount, size: natural } = CATALOG[item.type], [w, h, d] = sizeOf(item)
+    const { items, room } = useStore.getState(), { mount } = CATALOG[item.type], natural = standardSize(item), [w, h, d] = sizeOf(item)
     const turn = new THREE.Euler(0, item.wall ? (item.wall === 'left' ? Math.PI / 2 : 0) : item.rot, 0)
     const view = this.camera.getWorldDirection(new THREE.Vector3()).negate()
     const middle = new THREE.Vector3(0, mount === 'wall' ? 0 : mount === 'ceiling' ? -h / 2 : h / 2, mount === 'wall' ? d / 2 : 0)

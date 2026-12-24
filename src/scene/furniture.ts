@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { CATALOG, WARM, stretchOf, type Item, type ItemType, type Size } from '../model'
+import { CATALOG, WARM, standardSize, stretchOf, type Item, type ItemType, type Size } from '../model'
 
 /** All furniture is built from primitives, so there are no third-party model licences. */
 
@@ -42,7 +42,8 @@ class Kit {
   }
 }
 
-type Builder = (k: Kit, color: string, glow: THREE.MeshStandardMaterial, stretch: Size) => { at: [number, number, number]; power: number } | void
+type Look = Pick<Item, 'type' | 'color' | 'glow' | 'size' | 'seats'>
+type Builder = (k: Kit, color: string, glow: THREE.MeshStandardMaterial, stretch: Size, item: Look) => { at: [number, number, number]; power: number } | void
 
 const WOOD = '#8a5f3f', DARK = '#2b2d33', BRASS = '#b9925a', CREAM = '#f1ebdf'
 
@@ -53,18 +54,22 @@ const lampShade = (k: Kit, glow: THREE.MeshStandardMaterial, top: number, bottom
 }
 
 const BUILD: Record<ItemType, Builder> = {
-  sofa(k, c) {
-    const m = mat(c, 0.95), cushion = mat(tint(c, 0.1), 0.95)
-    k.legs(2.0, 0.84, 0.13, mat(WOOD), 0.08, 0.026)
-    k.box(2.1, 0.24, 0.9, m, 0, 0.12, 0, 0.06)
-    k.box(2.1, 0.56, 0.24, m, 0, 0.22, -0.33, 0.09)
-    for (const s of [-1, 1]) {
-      k.box(0.22, 0.44, 0.9, m, s * 0.94, 0.14, 0, 0.09)
-      k.box(0.81, 0.17, 0.64, cushion, s * 0.415, 0.33, 0.11, 0.06)
-      k.box(0.78, 0.36, 0.17, cushion, s * 0.415, 0.45, -0.16, 0.07).rotation.x = -0.14
+  sofa(k, c, _glow, _stretch, item) {
+    const m = mat(c, 0.95), cushion = mat(tint(c, 0.1), 0.95), wood = mat(WOOD)
+    const seats = item.seats ?? 3, width = standardSize(item)[0], each = (width - 0.44) / seats
+    k.legs(width - 0.1, 0.84, 0.13, wood, 0.08, 0.026)
+    if (seats === 4) for (const z of [-0.34, 0.34]) k.cyl(0.026, 0.018, 0.13, wood, 0, 0, z)
+    k.box(width, 0.24, 0.9, m, 0, 0.12, 0, 0.06)
+    k.box(width, 0.56, 0.24, m, 0, 0.22, -0.33, 0.09)
+    for (const s of [-1, 1]) k.box(0.22, 0.44, 0.9, m, s * (width / 2 - 0.11), 0.14, 0, 0.09)
+    for (let n = 0; n < seats; n++) {
+      const x = (n - (seats - 1) / 2) * each
+      k.box(each - 0.02, 0.17, 0.64, cushion, x, 0.33, 0.11, 0.06)
+      k.box(each - 0.05, 0.36, 0.17, cushion, x, 0.45, -0.16, 0.07).rotation.x = -0.14
     }
-    const pillow = k.box(0.38, 0.38, 0.13, mat('#e7c07a', 0.95), -0.6, 0.48, 0.02, 0.06)
-    pillow.rotation.set(-0.3, 0.25, 0.1)
+    const pillow = (x: number, turn: number, color: string) => k.box(0.38, 0.38, 0.13, mat(color, 0.95), x, 0.48, 0.02, 0.06).rotation.set(-0.3, turn, 0.1)
+    pillow(0.45 - width / 2, 0.25, '#e7c07a')
+    if (seats === 4) pillow(width / 2 - 0.45, -0.25, '#e3d9c4')
   },
   armchair(k, c) {
     const m = mat(c, 0.95)
@@ -260,10 +265,10 @@ const BUILD: Record<ItemType, Builder> = {
   },
 }
 
-export function build(item: Pick<Item, 'type' | 'color' | 'glow' | 'size'>): Built {
+export function build(item: Look): Built {
   const kit = new Kit()
   const glow = mat(item.color, 0.9)
-  const result = BUILD[item.type](kit, item.color, glow, stretchOf(item))
+  const result = BUILD[item.type](kit, item.color, glow, stretchOf(item), item)
   const built: Built = { group: kit.group, glowing: [] }
   if (CATALOG[item.type].emits && result) {
     const color = item.glow ?? WARM

@@ -1,7 +1,7 @@
 import { load } from 'js-yaml'
 import { describe, expect, it } from 'vitest'
 import { isActive, parseEntities, toYaml } from './export/yaml'
-import { baseHeight, CATALOG, clampItem, findSpot, halfExtents, hostOf, makeItem, moveItem, resizeItem, sizeLimits, sizeOf, TEMPLATES, TYPES, type Size } from './model'
+import { baseHeight, CATALOG, clampItem, findSpot, halfExtents, hostOf, makeItem, moveItem, resizeItem, seatItem, sizeLimits, sizeOf, TEMPLATES, TYPES, type Size } from './model'
 
 const { room } = TEMPLATES['Living room']()
 
@@ -56,6 +56,17 @@ describe('resizing', () => {
     const items = resizeItem([desk, lamp], desk.id, [0.7, 0.5, 0.4], room)
     expect(hostOf(items[1], items)?.id).toBe(desk.id)
     expect(baseHeight(items[1], items, room)).toBeCloseTo(0.5)
+  })
+  it('gives a sofa the usual width for its seats, keeping depth, height and the room', () => {
+    const sofa = makeItem('sofa', { x: 1.4, size: [3, 0.8, 1.1] })
+    for (const [seats, width] of [[2, 1.6], [3, 2.1], [4, 2.7]] as const) {
+      const next = seatItem([sofa], sofa.id, seats, room)[0]
+      expect(sizeOf(next)).toEqual([width, 0.8, 1.1])
+      expect(clampItem(next, room)).toEqual(next)
+      expect(one(next, [width, 0.8, 0.92]).size).toBeUndefined()
+    }
+    const small = { ...room, width: 2.5, depth: 2.5 }
+    expect(sizeOf(seatItem([sofa], sofa.id, 4, small)[0])[0]).toBeCloseTo(2.5)
   })
   it('keeps doors and radiators on the floor, and forgets a standard size', () => {
     const door = one(makeItem('door'), [0.92, 1.8, 0.08])
