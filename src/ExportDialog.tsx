@@ -2,14 +2,12 @@ import { mdiCeilingLight, mdiEye, mdiFloorLamp, mdiLamp, mdiTelevision, mdiWallS
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isActive, isEntityId, isReading, isToggle, toYaml, type Format } from './export/yaml'
 import { CATALOG } from './model'
-import type { Engine, Rendered } from './scene/engine'
+import { MAX_BYTES, type Engine, type Rendered } from './scene/engine'
 import { useStore } from './store'
 
 const ICONS: Record<string, string> = {
   'mdi:floor-lamp': mdiFloorLamp, 'mdi:lamp': mdiLamp, 'mdi:ceiling-light': mdiCeilingLight, 'mdi:wall-sconce': mdiWallSconce, 'mdi:television': mdiTelevision,
 }
-/** Home Assistant rejects a dashboard save above 4 MB; stay clearly below it. */
-const MAX_BYTES = 3_200_000
 const size = (n: number) => (n < 1e6 ? `${Math.round(n / 1000)} KB` : `${(n / 1e6).toFixed(1)} MB`)
 
 export function ExportDialog({ engine, onClose }: { engine: Engine; onClose: () => void }) {
@@ -28,9 +26,7 @@ export function ExportDialog({ engine, onClose }: { engine: Engine; onClose: () 
     void (async () => {
       try {
         const shape = format === 'dashboard' ? 'wide' : 'tight'
-        let out = await engine.render(shape)
-        if (!live) return
-        if (out.bytes > MAX_BYTES) out = await engine.render(shape, 1000, 0.72)
+        const out = await engine.renderToFit(shape)
         if (live) setResult(out)
       } catch (e) { if (live) setError(e instanceof Error ? e.message : String(e)) }
     })()

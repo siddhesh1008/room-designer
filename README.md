@@ -4,9 +4,9 @@
 
 # Room Designer
 
-**Design a room in 3D. Paste it into Home Assistant. Tap the lamps.**
+**Design a room in 3D. Add it to Home Assistant. Tap the lamps.**
 
-A drag-and-drop room builder that turns into a live Home Assistant dashboard<br>with one copy and paste. No add-ons, no custom cards, no image uploads.
+A drag-and-drop room builder that turns into a live Home Assistant dashboard<br>with one button. No add-ons, no custom cards, no image uploads.
 
 [Watch the demo](#see-it-in-action) &nbsp;·&nbsp; [Get started](#get-started) &nbsp;·&nbsp; [Add it to Home Assistant](#add-it-to-home-assistant) &nbsp;·&nbsp; [How it works](#how-it-works)
 
@@ -18,9 +18,9 @@ A drag-and-drop room builder that turns into a live Home Assistant dashboard<br>
 
 <div align="center">
 
-<a href="docs/demo.mp4"><img src="docs/demo.webp" width="100%" alt="Demo: an empty room is furnished by dragging, switched to night, connected to a light, copied as YAML and controlled in a Home Assistant dashboard"></a>
+<a href="docs/demo.mp4"><img src="docs/demo.webp" width="100%" alt="Demo: an empty room is furnished by dragging, switched to night and added to Home Assistant with one button, where tapping the lamps lights the room"></a>
 
-<sub>From an empty room to a working dashboard in 33 seconds. The ending uses Home Assistant's official demo.</sub>
+<sub>From an empty room to a live Home Assistant dashboard in 35 seconds.</sub>
 
 <a href="docs/demo.mp4"><b>Open the full-quality video</b></a>
 
@@ -68,13 +68,27 @@ Then open **http://localhost:5183**.
 
 ## Add it to Home Assistant
 
+1. Choose **Add to Home Assistant** and enter the address you use to open it, such as `http://homeassistant.local:8123`.
+2. Sign in on Home Assistant's own page, with an administrator account.
+3. Check the suggested match for each lamp and device, then choose **Add dashboard**.
+
+Your room appears in the sidebar as its own dashboard. Add it again after a change and the same dashboard is updated. Dashboards you made yourself are never touched.
+
+> [!NOTE]
+> Room Designer never sees your password. It talks directly from your browser to your Home Assistant, and forgets the connection when you close the tab.
+
+<details>
+<summary><b>Prefer to copy and paste?</b></summary>
+<br>
+
 1. Select a lamp, TV or sensor in your room and enter its **Home Assistant entity**.
 2. Choose **Copy YAML**.
 3. In Home Assistant, edit a dashboard and add a card. Open the **By card** tab and choose **Manual**.
 4. Replace the text there with your YAML, then save.
 
-> [!TIP]
-> Want the room to fill the screen? Choose **Whole dashboard** before copying, and paste it into the **Raw configuration editor** of a **new, empty dashboard**. It replaces everything already there.
+To fill the screen instead, choose **Whole dashboard** before copying, and paste it into the **Raw configuration editor** of a **new, empty dashboard**. It replaces everything already there.
+
+</details>
 
 <br>
 
@@ -97,7 +111,7 @@ Each light gets its own picture, containing only the glow it adds. Home Assistan
   </tr>
 </table>
 
-Ten lights have 1,024 on and off combinations, but need only ten glow pictures. They are stored inside the YAML itself, so a typical room is one paste of about 200 KB.
+Ten lights have 1,024 on and off combinations, but need only ten glow pictures. They are stored inside the dashboard itself, about 200 KB for a typical room, so there is nothing to upload.
 
 <br>
 
@@ -120,6 +134,7 @@ Ten lights have 1,024 on and off combinations, but need only ten glow pictures. 
 - Lights show as on or off. Live brightness and colour changes don't appear in the picture.
 - Home Assistant won't save more than 4 MB at once. The export lowers its picture quality if it gets close.
 - Your design is saved in the browser you made it in.
+- If you host Room Designer on an HTTPS site, it can only connect to a Home Assistant address that also uses HTTPS.
 
 <details>
 <summary><b>For developers</b></summary>
@@ -132,7 +147,9 @@ Built with React, Three.js and TypeScript. All the furniture is drawn in code, s
 | `src/model.ts` | Furniture catalogue, room rules and templates |
 | `src/scene/furniture.ts` | Furniture shapes |
 | `src/scene/engine.ts` | 3D view, dragging and picture export |
-| `src/export/yaml.ts` | YAML output and entity parsing |
+| `src/export/yaml.ts` | Dashboard output and entity parsing |
+| `src/ha/client.ts` | Home Assistant sign-in and dashboard setup |
+| `src/ha/match.ts` | Entity suggestions |
 
 ```bash
 npm test          # room and export tests

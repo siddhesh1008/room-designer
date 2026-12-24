@@ -76,10 +76,14 @@ export const useStore = create<State>((set, get) => {
   }
 })
 
+/** Saves right away; used before leaving the page. */
+export function flush() {
+  const { room, items, entities } = useStore.getState()
+  try { localStorage.setItem(KEY, JSON.stringify({ room, items, entities })) } catch { /* storage blocked or full */ }
+}
+
 let timer: ReturnType<typeof setTimeout> | undefined
-useStore.subscribe(({ room, items, entities }) => {
+useStore.subscribe(() => {
   clearTimeout(timer)
-  timer = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify({ room, items, entities })) } catch { /* storage blocked or full */ }
-  }, 250)
+  timer = setTimeout(flush, 250)
 })

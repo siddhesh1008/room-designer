@@ -46,6 +46,9 @@ function floorTexture(kind: FloorKind) {
   return texture
 }
 
+/** Home Assistant rejects a dashboard save above 4 MB; stay clearly below it. */
+export const MAX_BYTES = 3_200_000
+
 interface Node extends Built { key: string; item: Item }
 export interface Rendered { base: string; layers: Layer[]; markers: Marker[]; aspect: number; bytes: number }
 
@@ -370,6 +373,12 @@ export class Engine {
     const run = this.queue.then(() => this.renderLayers(shape, width, quality))
     this.queue = run.catch(() => {})
     return run
+  }
+
+  /** Lowers the quality when a room with many lights would be too big to save. */
+  async renderToFit(shape: 'tight' | 'wide'): Promise<Rendered> {
+    const full = await this.render(shape)
+    return full.bytes > MAX_BYTES ? this.render(shape, 1000, 0.72) : full
   }
 
   private async renderLayers(shape: 'tight' | 'wide', width: number, quality: number): Promise<Rendered> {

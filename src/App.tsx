@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ExportDialog } from './ExportDialog'
 import { isEntityId, parseEntities } from './export/yaml'
+import { HaDialog } from './HaDialog'
+import { isReturning, useHa } from './ha/client'
 import { CATALOG, LIMITS, TEMPLATES, TYPES, type FloorKind, type Item, type ItemType, type Mood } from './model'
 import { Engine } from './scene/engine'
 import { useStore } from './store'
@@ -75,6 +77,7 @@ function RoomPanel() {
 
 function ItemPanel({ item }: { item: Item }) {
   const { patch, move, remove, duplicate, select, checkpoint, entities } = useStore()
+  const known = useHa((s) => s.entities)
   const def = CATALOG[item.type]
   const set = (p: Partial<Item>) => { checkpoint(); patch(item.id, p) }
   const matching = entities.filter((e) => def.domains.includes(e.split('.')[0]))
@@ -86,7 +89,7 @@ function ItemPanel({ item }: { item: Item }) {
       <label className="field">
         <span>Home Assistant entity</span>
         <input list="entities" spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder={`${def.domains[0]}.example`} value={item.entity} aria-invalid={!valid} onFocus={checkpoint} onChange={(e) => patch(item.id, { entity: e.target.value.trim().toLowerCase() })} />
-        <datalist id="entities">{(matching.length ? matching : entities).map((e) => <option key={e} value={e} />)}</datalist>
+        <datalist id="entities">{(matching.length ? matching : entities).map((e) => <option key={e} value={e} label={known.find((k) => k.id === e)?.name} />)}</datalist>
         <small className={valid ? '' : 'bad'}>
           {valid ? (def.emits ? 'The room lights up when this is on, and tapping it switches it.' : 'Optional. Shows its state on the card.') : 'Use the form light.sofa_lamp.'}
         </small>
@@ -111,6 +114,7 @@ export function App() {
   const [thumbs, setThumbs] = useState<Partial<Record<ItemType, string>>>({})
   const [failed, setFailed] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [adding, setAdding] = useState(isReturning)
   const { room, items, selected, past, future, add, load, undo, redo, setRoom, setLights, patch, checkpoint } = useStore()
   const item = items.find((i) => i.id === selected)
   const lamps = items.filter((i) => CATALOG[i.type].emits)
@@ -176,7 +180,8 @@ export function App() {
         </select>
         <button disabled={!past.length} onClick={undo}>Undo</button>
         <button disabled={!future.length} onClick={redo}>Redo</button>
-        <button className="primary" disabled={!engine} onClick={() => setExporting(true)}>Copy YAML</button>
+        <button disabled={!engine} onClick={() => setExporting(true)}>Copy YAML</button>
+        <button className="primary" disabled={!engine} onClick={() => setAdding(true)}>Add to Home Assistant</button>
       </header>
 
       <nav className="catalog" aria-label="Furniture and devices">
@@ -215,6 +220,7 @@ export function App() {
 
       <aside aria-label="Settings">{item ? <ItemPanel key={item.id} item={item} /> : <RoomPanel />}</aside>
       {exporting && engine && <ExportDialog engine={engine} onClose={() => setExporting(false)} />}
+      {adding && engine && <HaDialog engine={engine} onClose={() => setAdding(false)} />}
     </div>
   )
 }

@@ -85,8 +85,8 @@ code { font: 12px/1.5 ui-monospace, monospace; }
 dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: inherit; padding: 0; }
 dialog::backdrop { background: #10131ab0; }
 .export { width: min(1120px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); }
-.export header { display: flex; justify-content: space-between; align-items: center; padding: 14px 12px 14px 20px; border-bottom: 1px solid var(--line); }
-.export h2 { margin: 0; font-size: 17px; }
+.export header, .ha header { display: flex; justify-content: space-between; align-items: center; padding: 14px 12px 14px 20px; border-bottom: 1px solid var(--line); }
+.export h2, .ha h2 { margin: 0; font-size: 17px; }
 .export-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; padding: 20px; }
 .export section { position: relative; min-width: 0; min-height: 320px; }
 .card-preview { position: relative; background: #1c1c1c; border-radius: 12px; overflow: hidden; margin-bottom: 10px; isolation: isolate; }
@@ -101,4 +101,14 @@ dialog::backdrop { background: #10131ab0; }
 .steps ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 .steps pre { margin: 0; background: var(--ground); border-radius: 8px; padding: 10px 12px; max-height: 190px; overflow: auto; font: 12px/1.5 ui-monospace, monospace; }
 .warn { background: #ffc46b1c; color: #ffdca6; border-radius: 8px; padding: 9px 12px; font-size: 13px; }
+.ha { width: min(560px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); }
+.ha-body { display: grid; gap: 16px; padding: 20px; }
+.ha h3 { margin: 0; font-size: 20px; font-weight: 650; }
+.account { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.account button { padding: 0; }
+.devices { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.devices li { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; align-items: center; }
+.devices small { display: block; color: var(--mint); }
+.devices select { width: 100%; text-overflow: ellipsis; }
+.button { border-radius: 8px; padding: 7px 12px; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

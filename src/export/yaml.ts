@@ -67,9 +67,12 @@ export function buildCard({ base, layers, markers, aspect }: CardInput) {
 
 export type Format = 'card' | 'dashboard'
 
-export function toYaml(input: CardInput, format: Format, title: string): string {
+/** The same structure Home Assistant stores: a card on its own, or a dashboard holding it. */
+export function toConfig(input: CardInput, format: Format, title: string) {
   const card = buildCard(input)
   const path = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'room'
-  const root = format === 'card' ? card : { views: [{ title, path: /^\d+$/.test(path) ? `room-${path}` : path, type: 'panel', cards: [card] }] }
-  return dump(root, { lineWidth: -1, noRefs: true })
+  return format === 'card' ? card : { views: [{ title, path: /^\d+$/.test(path) ? `room-${path}` : path, type: 'panel', cards: [card] }] }
 }
+
+export const toYaml = (input: CardInput, format: Format, title: string): string =>
+  dump(toConfig(input, format, title), { lineWidth: -1, noRefs: true })
