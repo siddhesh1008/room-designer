@@ -5,6 +5,7 @@ import { connectable, suggest } from './ha/match'
 import { CATALOG, hiddenItems, type Item } from './model'
 import { MAX_BYTES, type Engine } from './scene/engine'
 import { useStore } from './store'
+import { isWeather, mainWeather } from './weather'
 
 function SignIn() {
   const { url, status, error } = useHa()
@@ -26,11 +27,13 @@ function SignIn() {
 
 function Setup({ engine }: { engine: Engine }) {
   const { user, url, entities } = useHa()
-  const { room, items, checkpoint, patch } = useStore()
+  const { room, items, checkpoint, patch, setRoom } = useStore()
   const devices = items.filter(connectable)
   const name = room.name.trim() || 'My room'
   const suggested = useMemo(() => suggest(useStore.getState().items, entities, useStore.getState().room.name), [entities])
   const [picks, setPicks] = useState<Record<string, string>>(() => Object.fromEntries(devices.map((i) => [i.id, i.entity || (suggested.get(i.id) ?? '')])))
+  const skies = entities.filter((e) => isWeather(e.id)), windows = items.some((i) => i.type === 'window')
+  const [sky, setSky] = useState(() => (isWeather(room.weather) ? room.weather! : mainWeather(entities.map((e) => e.id))))
   const [found, setFound] = useState<{ path: string; existing: boolean }>()
   const [step, setStep] = useState<'' | 'Rendering your room…' | 'Adding it to Home Assistant…'>('')
   const [error, setError] = useState('')
@@ -51,7 +54,10 @@ function Setup({ engine }: { engine: Engine }) {
     try {
       setStep('Rendering your room…')
       const changed = devices.filter((i) => (picks[i.id] ?? '') !== i.entity)
-      if (changed.length) { checkpoint(); changed.forEach((i) => patch(i.id, { entity: picks[i.id] ?? '' })) }
+      const weather = windows ? sky || undefined : room.weather
+      if (changed.length || weather !== room.weather) checkpoint()
+      if (weather !== room.weather) setRoom({ weather })
+      if (changed.length) { changed.forEach((i) => patch(i.id, { entity: picks[i.id] ?? '' })) }
       const picture = await engine.renderToFit('wide')
       if (picture.bytes > MAX_BYTES) throw new Error('This room is too big for Home Assistant to save. Connect fewer separate lights.')
       setStep('Adding it to Home Assistant…')
@@ -89,6 +95,16 @@ function Setup({ engine }: { engine: Engine }) {
                 </li>
               )
             })}
+            {windows && (!!skies.length || !!sky) && (
+              <li>
+                <span>Weather in the windows{sky && !room.weather && sky === mainWeather(entities.map((e) => e.id)) && <small>Suggested</small>}</span>
+                <select aria-label="Weather in the windows" value={sky} onChange={(e) => setSky(e.target.value)}>
+                  <option value="">Not connected</option>
+                  {sky && !skies.some((e) => e.id === sky) && <option value={sky}>{sky} (not found)</option>}
+                  {skies.map((e) => <option key={e.id} value={e.id}>{e.name === e.id ? e.id : `${e.name} (${e.id})`}</option>)}
+                </select>
+              </li>
+            )}
           </ul>
           <p className="hint">Lamps and radiators you don’t connect keep the look they have now.</p>
         </fieldset>

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { CATALOG, clampItem, LIMITS, makeItem, resizeItem, sizeLimits, standardSize, WALL_NAMES, wrapAngle, type Design, type FloorKind, type Item, type ItemType, type Mood, type Room, type Seats, type Size } from './model'
+import { isWeather, SKY_NAMES } from './weather'
 
 const KEY = 'room-designer-presets-v1'
 export const NAME_MAX = 60
@@ -29,6 +30,8 @@ function readRoom(v: Loose): Room {
     mood: oneOf<Mood>(v.mood, ['day', 'dusk', 'night'], 'dusk'),
     azimuth: wrapAngle(num(v.azimuth, 42, -360, 360)),
     elevation: num(v.elevation, 32, 15, 65),
+    ...(typeof v.weather === 'string' && isWeather(v.weather) ? { weather: v.weather } : {}),
+    ...(SKY_NAMES.includes(v.sky as never) ? { sky: v.sky as Room['sky'] } : {}),
   }
 }
 

@@ -1,3 +1,5 @@
+import type { Sky } from './weather'
+
 /** Plain data and geometry rules. Units are metres; no rendering code in here. */
 
 export type Mount = 'floor' | 'top' | 'wall' | 'ceiling'
@@ -46,6 +48,10 @@ export interface Room {
   /** Camera angles in degrees; the export uses the same view as the editor. */
   azimuth: number
   elevation: number
+  /** Home Assistant weather entity whose conditions show in the windows. */
+  weather?: string
+  /** Weather in the preview. Without it, windows match the time of day. */
+  sky?: Sky
 }
 
 export interface Design { room: Room; items: Item[] }
