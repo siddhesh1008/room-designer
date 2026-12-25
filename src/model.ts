@@ -10,6 +10,7 @@ export type ItemType =
   | 'floorLamp' | 'tableLamp' | 'pendant' | 'wallLight' | 'sensor'
 
 export type Seats = 2 | 3 | 4
+export type Wall = 'back' | 'left' | 'front' | 'right'
 
 /** width, height, depth in metres */
 export type Size = [number, number, number]
@@ -22,7 +23,7 @@ export interface Item {
   z: number
   /** Radians around the vertical axis. Ignored for wall items. */
   rot: number
-  wall?: 'back' | 'left'
+  wall?: Wall
   /** Only set when it differs from the standard size. */
   size?: Size
   /** Sofas only: how many people it is for. Three when not set. */
@@ -120,6 +121,28 @@ export function makeItem(type: ItemType, patch: Partial<Item> = {}): Item {
   }
 }
 
+/** `axis` runs along the wall, `side` is where it stands on the other axis, `along` is which way its items' right side points. */
+export const WALLS: Record<Wall, { axis: 'x' | 'z'; side: 1 | -1; along: 1 | -1; spin: number }> = {
+  back: { axis: 'x', side: -1, along: 1, spin: 0 },
+  left: { axis: 'z', side: -1, along: -1, spin: Math.PI / 2 },
+  front: { axis: 'x', side: 1, along: -1, spin: Math.PI },
+  right: { axis: 'z', side: 1, along: 1, spin: -Math.PI / 2 },
+}
+export const WALL_NAMES = Object.keys(WALLS) as Wall[]
+export const wrapAngle = (deg: number) => ((deg % 360) + 360) % 360
+
+/** A wall is shown unless it stands between the viewer and the room. */
+export function wallShown(wall: Wall, azimuth: number): boolean {
+  const { axis, side } = WALLS[wall], a = (azimuth * Math.PI) / 180
+  return side * (axis === 'x' ? Math.cos(a) : Math.sin(a)) < 1e-6
+}
+
+/** Wall items that can't be seen from the current viewing angle. */
+export const hiddenItems = ({ room, items }: Design) => items.filter((i) => i.wall && !wallShown(i.wall, room.azimuth))
+
+/** The smallest quarter turn that brings a wall into view. */
+export const angleFor = (wall: Wall, azimuth: number) => azimuth + [0, 90, -90, 180].find((t) => wallShown(wall, azimuth + t))!
+
 type Sized = Pick<Item, 'type' | 'size' | 'seats'>
 const SOFA_WIDTH: Record<Seats, number> = { 2: 1.6, 3: 2.1, 4: 2.7 }
 
@@ -140,7 +163,7 @@ export function sizeLimits(item: Item, room: Room): { min: Size; max: Size } {
   const { mount, grounded, hang } = CATALOG[item.type], size = standardSize(item), [w, , d] = sizeOf(item)
   const max = size.map((v) => v * 3) as Size
   if (mount === 'wall') {
-    max[0] = Math.min(max[0], item.wall === 'left' ? room.depth : room.width)
+    max[0] = Math.min(max[0], WALLS[item.wall ?? 'back'].axis === 'z' ? room.depth : room.width)
     max[1] = Math.min(max[1], grounded ? (room.height - 0.02) / (hang! / size[1] + 0.5) : room.height - 0.1)
   } else {
     const c = Math.abs(Math.cos(item.rot)), s = Math.abs(Math.sin(item.rot))
@@ -168,9 +191,10 @@ export function clampItem(item: Item, room: Room): Item {
     const [w, h] = sizeOf(item)
     // Scaling the default height keeps doors and radiator pipes on the floor.
     const y = def.grounded ? def.hang! * stretchOf(item)[1] : clamp(item.y, h / 2 + 0.05, room.height - h / 2 - 0.05)
-    return item.wall === 'left'
-      ? { ...item, x: -hw, y: round(y), z: round(clamp(item.z, -hd + w / 2, hd - w / 2)) }
-      : { ...item, z: -hd, y: round(y), x: round(clamp(item.x, -hw + w / 2, hw - w / 2)) }
+    const { axis, side } = WALLS[item.wall ?? 'back']
+    return axis === 'z'
+      ? { ...item, x: side * hw, y: round(y), z: round(clamp(item.z, -hd + w / 2, hd - w / 2)) }
+      : { ...item, z: side * hd, y: round(y), x: round(clamp(item.x, -hw + w / 2, hw - w / 2)) }
   }
   const [ex, ez] = halfExtents(item)
   return { ...item, y: 0, x: round(clamp(item.x, -hw + ex, hw - ex)), z: round(clamp(item.z, -hd + ez, hd - ez)) }
@@ -236,7 +260,8 @@ export function resizeItem(items: Item[], id: string, size: Size, room: Room, gr
     const [dw, dh, dd] = next.map((v, n) => ((v - before[n]) / 2) * grow[n])
     const item = { ...old, size: next }
     if (!old.wall) return { ...item, x: old.x + dw * c + dd * s, z: old.z - dw * s + dd * c }
-    return { ...item, y: old.y + dh, x: old.x + (old.wall === 'back' ? dw : 0), z: old.z - (old.wall === 'left' ? dw : 0) }
+    const { axis, along } = WALLS[old.wall]
+    return { ...item, y: old.y + dh, [axis]: old[axis] + dw * along }
   }
   const grounded = CATALOG[old.type].grounded
   const fits = (i: Item) => { const k = clampItem(i, room); return Math.abs(k.x - i.x) + Math.abs(k.z - i.z) + (old.wall && !grounded ? Math.abs(k.y - i.y) : 0) < 0.003 }
@@ -270,7 +295,7 @@ export function seatItem(items: Item[], id: string, seats: Seats, room: Room): I
 
 /** Whether a wall item overlaps another one, or a radiator would end up behind furniture. */
 function blocked(item: Item, items: Item[]): boolean {
-  const [w, h, d] = sizeOf(item), back = item.wall === 'back'
+  const [w, h, d] = sizeOf(item), back = WALLS[item.wall ?? 'back'].axis === 'x'
   const along = back ? item.x : item.z
   return items.some((o) => {
     const od = CATALOG[o.type], [ow, oh] = sizeOf(o)
@@ -287,14 +312,17 @@ export function findSpot(item: Item, items: Item[], room: Room): Item {
   const hw = room.width / 2, hd = room.depth / 2
   if (item.type === 'radiator') {
     // Radiators usually hang under a window.
-    for (const w of items.filter((i) => i.type === 'window')) {
+    const seen = (i: Item) => +wallShown(i.wall ?? 'back', room.azimuth)
+    for (const w of items.filter((i) => i.type === 'window').sort((a, b) => seen(b) - seen(a))) {
       const c = clampItem({ ...item, wall: w.wall, x: w.x, z: w.z }, room)
       if (!blocked(c, items)) return c
     }
   }
   if (def.mount === 'wall') {
-    for (const wall of ['back', 'left'] as const) {
-      const half = wall === 'back' ? hw : hd
+    // Walls in view first, so a new item never lands out of sight while there is room.
+    const inView = (w: Wall) => +wallShown(w, room.azimuth)
+    for (const wall of [...WALL_NAMES].sort((a, b) => inView(b) - inView(a))) {
+      const half = WALLS[wall].axis === 'x' ? hw : hd
       for (let a = 0; a <= half; a += 0.2) for (const along of [a, -a]) {
         const c = clampItem({ ...item, wall, x: along, z: along }, room)
         if (!blocked(c, items)) return c

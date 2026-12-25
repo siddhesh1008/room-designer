@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampItem, makeItem, resizeItem, seatItem, sizeLimits, sizeOf, TEMPLATES, TYPES, type Item } from './model'
+import { CATALOG, WALL_NAMES, clampItem, makeItem, resizeItem, seatItem, sizeLimits, sizeOf, TEMPLATES, TYPES, type Item } from './model'
 import { cleanName, freeName, parseFile, toFile } from './presets'
 
 const bare = (items: Item[]) => items.map(({ id: _, ...rest }) => rest)
@@ -8,7 +8,7 @@ const file = (items: unknown[], room: object = {}, extra: object = {}) => JSON.s
 describe('presets', () => {
   it('come back from a file exactly as saved', () => {
     const { room } = TEMPLATES['Living room']()
-    let items = TYPES.map((t, n) => clampItem(makeItem(t, { x: n / 9 - 1, z: 0.3, y: 1.2, rot: n * 0.4, entity: 'light.a', on: n % 2 > 0 }), room))
+    let items = TYPES.map((t, n) => clampItem(makeItem(t, { ...(CATALOG[t].mount === 'wall' ? { wall: WALL_NAMES[n % 4] } : {}), x: n / 9 - 1, z: 0.3, y: 1.2, rot: n * 0.4, entity: 'light.a', on: n % 2 > 0 }), room))
     items = seatItem(items, items[0].id, 4, room)
     for (const i of items) items = resizeItem(items, i.id, sizeOf(i).map((v, n) => v * [1.7, 0.8, 0.4][n]) as [number, number, number], room)
     const made = [{ name: 'Party 🎉', room, items }, ...Object.entries(TEMPLATES).map(([name, t]) => ({ name, ...t() }))]

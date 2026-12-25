@@ -18,9 +18,9 @@ A drag-and-drop room builder that turns into a live Home Assistant dashboard<br>
 
 <div align="center">
 
-<a href="docs/demo.mp4"><img src="docs/demo.webp" width="100%" alt="Demo: an empty room is furnished by dragging, with a sofa for four and a coffee table resized to fit, then switched to night and added to Home Assistant with one button, where tapping the lamps lights the room and turning up the thermostat makes the radiator glow"></a>
+<a href="docs/demo.mp4"><img src="docs/demo.webp" width="100%" alt="Demo: an empty room is furnished by dragging, with a sofa for four and a coffee table resized to fit, turned all the way around while the walls in the way fade, then switched to night and added to Home Assistant with one button, where tapping the lamps lights the room and turning up the thermostat makes the radiator glow"></a>
 
-<sub>From an empty room to a live Home Assistant dashboard in 48 seconds.</sub>
+<sub>From an empty room to a live Home Assistant dashboard in 54 seconds.</sub>
 
 <a href="docs/demo.mp4"><b>Open the full-quality video</b></a>
 
@@ -47,6 +47,7 @@ Or begin with an empty room and make it yours:
 
 - **Furnish it.** Drag in 22 items, from sofas and beds to lamps, radiators and windows. Turn, recolour and duplicate them.
 - **Make it fit.** Pull the round handles to resize a piece, or type its width, depth and height in centimetres to match your real furniture. Sofas come for two, three or four people.
+- **See every side.** Turn the room all the way around. Walls in the way step aside, so you can furnish all four.
 - **Set the scene.** Change the size, wall colour, floor and viewing angle, and choose day, dusk or night.
 - **Light it.** Switch every lamp on and off as you design, and pick its light colour.
 - **Connect it.** Give a lamp its entity, such as `light.sofa_lamp`, and it becomes a button on your dashboard.
@@ -136,6 +137,7 @@ Ten lights have 1,024 on and off combinations, but need only ten glow pictures. 
 ## Good to know
 
 - The heating glow needs a recent version of Home Assistant. Older ones still show the temperature.
+- The dashboard shows the room from the side you're viewing when you export it. Things on the hidden walls are left out, and the app tells you which.
 - Lights show as on or off. Live brightness and colour changes don't appear in the picture.
 - Home Assistant won't save more than 4 MB at once. The export lowers its picture quality if it gets close.
 - Your design and presets are saved in the browser you made them in. Preset files include the entity names you connected.

@@ -1,10 +1,12 @@
 import * as THREE from 'three'
-import { baseHeight, CATALOG, sizeOf, standardSize, stretchOf, TYPES, type FloorKind, type Item, type ItemType, type Mood, type Room, type Size } from '../model'
+import { baseHeight, CATALOG, sizeOf, standardSize, stretchOf, TYPES, WALL_NAMES, WALLS, wallShown, wrapAngle, type FloorKind, type Item, type ItemType, type Mood, type Room, type Size, type Wall } from '../model'
 import { useStore } from '../store'
 import { isEntityId, type Layer, type Marker } from '../export/yaml'
 import { build, dispose, type Built } from './furniture'
 
 const WALL = 0.12, SLAB = 0.14, GRID = 0.05
+/** What stays of a wall that is out of the way, and how long it takes to go. */
+const EDGE = 0.1, FADE_MS = 260
 
 const MOODS: Record<Mood, { sky: string; ground: string; fill: number; sun: string; key: number; window: string }> = {
   day: { sky: '#ffffff', ground: '#cbb9a2', fill: 2.1, sun: '#fff1da', key: 2.3, window: '#cfe8fb' },
@@ -49,7 +51,7 @@ function floorTexture(kind: FloorKind) {
 /** Home Assistant rejects a dashboard save above 4 MB; stay clearly below it. */
 export const MAX_BYTES = 3_200_000
 
-interface Node extends Built { key: string; item: Item }
+interface Node extends Built { key: string; item: Item; shown: boolean }
 export interface Rendered { base: string; layers: Layer[]; markers: Marker[]; aspect: number; bytes: number }
 
 export class Engine {
@@ -60,6 +62,13 @@ export class Engine {
   private sun = new THREE.DirectionalLight()
   private shell = new THREE.Group()
   private shellKey = ''
+  /** The part of each wall that fades, with how much of it can be seen now. */
+  private walls = {} as Record<Wall, { mesh: THREE.Mesh; materials: THREE.MeshStandardMaterial[]; seen: number }>
+  /** Degrees the daylight has turned, so it always comes in over the hidden walls. */
+  private sunTurn: number | undefined
+  private lastDraw = 0
+  private turnFrame = 0
+  private turnGoal: number | undefined
   private nodes = new Map<string, Node>()
   private outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#7fe0d0', depthTest: false, transparent: true }))
   private outlineType = ''
@@ -110,7 +119,7 @@ export class Engine {
   }
 
   destroy() {
-    cancelAnimationFrame(this.frame)
+    cancelAnimationFrame(this.frame); cancelAnimationFrame(this.turnFrame)
     this.cleanup.forEach((fn) => fn())
     dispose(this.scene)
     this.renderer.dispose()
@@ -131,13 +140,13 @@ export class Engine {
       let node = this.nodes.get(item.id)
       if (node?.key !== key) {
         if (node) { this.scene.remove(node.group); dispose(node.group) }
-        node = { ...build(item), key, item }
+        node = { ...build(item), key, item, shown: true }
         node.group.userData.id = item.id
         this.nodes.set(item.id, node)
         this.scene.add(node.group)
       }
       node.item = item
-      const spin = item.wall ? (item.wall === 'left' ? Math.PI / 2 : 0) : item.rot
+      const spin = item.wall ? WALLS[item.wall].spin : item.rot
       node.group.position.set(item.x, baseHeight(item, items, room), item.z)
       node.group.rotation.y = spin
       node.group.scale.set(...stretch)
@@ -165,7 +174,6 @@ export class Engine {
     const mood = MOODS[room.mood]
     this.hemi.color.set(mood.sky); this.hemi.groundColor.set(mood.ground); this.hemi.intensity = mood.fill
     this.sun.color.set(mood.sun); this.sun.intensity = mood.key
-    this.sun.position.set(room.width * 0.55, 6.5, room.depth * 0.9)
     const reach = Math.max(room.width, room.depth) * 0.9 + 1, cam = this.sun.shadow.camera
     if (cam.right !== reach) { cam.left = cam.bottom = -reach; cam.right = cam.top = reach; cam.updateProjectionMatrix() }
 
@@ -187,15 +195,27 @@ export class Engine {
       floor.rotation.x = -Math.PI / 2; floor.position.y = 0.001; floor.receiveShadow = true
       this.shell.add(floor)
       const edge = new THREE.MeshStandardMaterial({ color: '#dcd6cc', roughness: 0.9 })
-      add(w + WALL, SLAB, d + WALL, edge, -WALL / 2, -SLAB / 2, -WALL / 2)
-      const paint = new THREE.MeshStandardMaterial({ color: room.wall, roughness: 0.95 })
-      const cap = new THREE.MeshStandardMaterial({ color: new THREE.Color(room.wall).lerp(new THREE.Color('#fff'), 0.55), roughness: 0.95 })
-      // Cut faces are lighter so the walls read as a section through the room.
-      add(w + WALL, h, WALL, paint, -WALL / 2, h / 2, -d / 2 - WALL / 2).material = [cap, paint, cap, paint, paint, paint] as never
-      add(WALL, h, d, paint, -w / 2 - WALL / 2, h / 2, 0).material = [paint, paint, cap, paint, cap, paint] as never
+      add(w + WALL * 2, SLAB, d + WALL * 2, edge, 0, -SLAB / 2, 0)
       const trim = new THREE.MeshStandardMaterial({ color: '#f3efe7', roughness: 0.7 })
-      add(w, 0.09, 0.018, trim, 0, 0.045, -d / 2 + 0.009)
-      add(0.018, 0.09, d, trim, -w / 2 + 0.009, 0.045, 0)
+      const top = new THREE.Color(room.wall).lerp(new THREE.Color('#fff'), 0.55)
+      for (const name of WALL_NAMES) {
+        const { axis, side } = WALLS[name], across = axis === 'x'
+        // Cut faces are lighter so the walls read as a section through the room.
+        const finish = () => {
+          const paint = new THREE.MeshStandardMaterial({ color: room.wall, roughness: 0.95 }), cap = new THREE.MeshStandardMaterial({ color: top, roughness: 0.95 })
+          return { materials: [paint, cap], faces: across ? [cap, cap, cap, paint, paint, paint] : [paint, paint, cap, paint, cap, cap] }
+        }
+        // The front and back walls include the corners.
+        const part = (from: number, to: number, faces: THREE.Material[]) => {
+          const at = side * ((across ? d : w) / 2 + WALL / 2), y = (from + to) / 2
+          return across ? add(w + WALL * 2, to - from, WALL, faces as never, 0, y, at) : add(WALL, to - from, d, faces as never, at, y, 0)
+        }
+        part(0, EDGE, finish().faces)
+        const { materials, faces } = finish()
+        this.walls[name] = { mesh: part(EDGE, h, faces), materials, seen: this.walls[name]?.seen ?? +wallShown(name, room.azimuth) }
+        const at = side * ((across ? d : w) / 2 - 0.009)
+        if (across) add(w, 0.09, 0.018, trim, 0, 0.045, at); else add(0.018, 0.09, d, trim, at, 0.045, 0)
+      }
     }
     this.frameRoom(room)
   }
@@ -216,7 +236,7 @@ export class Engine {
   /** The sides that can be pulled: the ones facing the viewer, so the far side stays put. */
   private grips(item: Item): { axis: number; grow: Size; at: THREE.Vector3; dir: THREE.Vector3 }[] {
     const { items, room } = useStore.getState(), { mount } = CATALOG[item.type], natural = standardSize(item), [w, h, d] = sizeOf(item)
-    const turn = new THREE.Euler(0, item.wall ? (item.wall === 'left' ? Math.PI / 2 : 0) : item.rot, 0)
+    const turn = new THREE.Euler(0, item.wall ? WALLS[item.wall].spin : item.rot, 0)
     const view = this.camera.getWorldDirection(new THREE.Vector3()).negate()
     const middle = new THREE.Vector3(0, mount === 'wall' ? 0 : mount === 'ceiling' ? -h / 2 : h / 2, mount === 'wall' ? d / 2 : 0)
     const origin = new THREE.Vector3(item.x, baseHeight(item, items, room), item.z)
@@ -270,11 +290,8 @@ export class Engine {
     this.camera.lookAt(target)
     this.camera.updateMatrixWorld()
     const box = new THREE.Box3()
-    for (const x of [-room.width / 2 - WALL, room.width / 2]) for (const z of [-room.depth / 2 - WALL, room.depth / 2]) for (const y of [-SLAB, room.height]) {
-      // The front corner has no wall, so only the floor matters there.
-      if (y > 0 && x > 0 && z > 0) continue
-      box.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(this.camera.matrixWorldInverse))
-    }
+    const hw = room.width / 2 + WALL, hd = room.depth / 2 + WALL
+    for (const x of [-hw, hw]) for (const z of [-hd, hd]) for (const y of [-SLAB, room.height]) box.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(this.camera.matrixWorldInverse))
     const pad = exportShape ? 0.06 : 0.45
     let w = box.max.x - box.min.x + pad * 2, h = box.max.y - box.min.y + pad * 2
     const cx = (box.max.x + box.min.x) / 2, cy = (box.max.y + box.min.y) / 2
@@ -301,8 +318,71 @@ export class Engine {
   private invalidate() {
     if (this.busy) return
     cancelAnimationFrame(this.frame)
-    this.frame = requestAnimationFrame(() => this.renderer.render(this.scene, this.camera))
+    this.frame = requestAnimationFrame(this.draw)
   }
+
+  private draw = (now: number) => {
+    const moving = this.settle(this.lastDraw ? Math.min(50, now - this.lastDraw) : 16)
+    this.renderer.render(this.scene, this.camera)
+    this.lastDraw = moving ? now : 0
+    if (moving) this.frame = requestAnimationFrame(this.draw)
+  }
+
+  /** Moves walls and daylight towards where the viewing angle wants them. Returns whether there is more to do. */
+  private settle(ms: number): boolean {
+    const { room, selected } = useStore.getState()
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = Infinity
+    let moving = false
+    for (const name of WALL_NAMES) {
+      const wall = this.walls[name], goal = wallShown(name, room.azimuth) ? 1 : 0
+      const gap = goal - wall.seen, step = ms / FADE_MS
+      wall.seen = Math.abs(gap) <= step ? goal : wall.seen + Math.sign(gap) * step
+      if (wall.seen !== goal) moving = true
+      wall.mesh.visible = wall.seen > 0
+      for (const m of wall.materials) {
+        if (m.transparent !== wall.seen < 1) { m.transparent = wall.seen < 1; m.needsUpdate = true }
+        m.opacity = wall.seen
+      }
+    }
+    for (const node of this.nodes.values()) {
+      const { wall, id } = node.item
+      // The selected item stays in sight, so it can still be found and moved.
+      const shown = !wall || this.walls[wall].seen > 0.5 || (id === selected && !this.busy)
+      if (shown === node.shown) continue
+      node.shown = shown
+      // Only its body goes: a lamp on a hidden wall still lights the room.
+      node.group.traverse((o) => { if (o instanceof THREE.Mesh) o.visible = shown })
+    }
+    const goal = Math.floor(wrapAngle(room.azimuth) / 90) * 90, now = this.sunTurn ?? goal
+    const gap = wrapAngle(goal - now + 180) - 180, step = (ms / FADE_MS) * 90
+    this.sunTurn = Math.abs(gap) <= step ? goal : now + Math.sign(gap) * step
+    if (this.sunTurn !== goal) moving = true
+    const a = THREE.MathUtils.degToRad(this.sunTurn), x = room.width * 0.55, z = room.depth * 0.9
+    this.sun.position.set(x * Math.cos(a) + z * Math.sin(a), 6.5, z * Math.cos(a) - x * Math.sin(a))
+    return moving
+  }
+
+  /** Turns the room a quarter at a time; quick presses add up. */
+  turn(quarters: number) { this.turnTo((this.turnGoal ?? useStore.getState().room.azimuth) + quarters * 90) }
+
+  /** Turns the room smoothly to an angle in degrees. Records one undo step unless told not to. */
+  turnTo(goal: number, record = true) {
+    const { room, checkpoint, setRoom } = useStore.getState()
+    if (record && this.turnGoal === undefined) checkpoint()
+    cancelAnimationFrame(this.turnFrame)
+    this.turnGoal = goal
+    const from = goal - (wrapAngle(goal - room.azimuth + 180) - 180), start = performance.now()
+    const time = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420
+    const go = (now: number) => {
+      const t = time ? THREE.MathUtils.clamp((now - start) / time, 0, 1) : 1
+      if (t === 1) this.turnGoal = undefined
+      setRoom({ azimuth: wrapAngle(t === 1 ? goal : from + (goal - from) * (1 - (1 - t) ** 3)) })
+      if (t < 1) this.turnFrame = requestAnimationFrame(go)
+    }
+    this.turnFrame = requestAnimationFrame(go)
+  }
+
+  private stopTurning() { cancelAnimationFrame(this.turnFrame); this.turnGoal = undefined }
 
   // --- pointer -------------------------------------------------------------
 
@@ -314,7 +394,7 @@ export class Engine {
 
   private hit(e: { clientX: number; clientY: number }): Item | undefined {
     this.aim(e)
-    const groups = [...this.nodes.values()].map((n) => n.group)
+    const groups = [...this.nodes.values()].filter((n) => n.shown).map((n) => n.group)
     let object: THREE.Object3D | null = this.ray.intersectObjects(groups, true)[0]?.object ?? null
     while (object && !object.userData.id) object = object.parent
     return object ? this.nodes.get(object.userData.id)?.item : undefined
@@ -324,8 +404,22 @@ export class Engine {
     return this.ray.ray.intersectPlane(new THREE.Plane(normal, constant), new THREE.Vector3())
   }
 
+  /** The wall in view that the pointer is over, or nearest to. */
+  private wallAt(room: Room, only?: Wall) {
+    let best: { wall: Wall; point: THREE.Vector3 } | undefined, least = Infinity
+    for (const wall of only ? [only] : WALL_NAMES.filter((w) => wallShown(w, room.azimuth))) {
+      const { axis, side } = WALLS[wall], across = axis === 'x'
+      const point = this.onPlane(across ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0), (-side * (across ? room.depth : room.width)) / 2)
+      if (!point) continue
+      const outside = Math.max(0, Math.abs(point[axis]) - (across ? room.width : room.depth) / 2)
+      if (outside < least) { least = outside; best = { wall, point } }
+    }
+    return best
+  }
+
   private down(e: PointerEvent) {
     if (e.button !== 0) return
+    this.stopTurning()
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     const grip = this.gripAt(e)
     if (grip) {
@@ -371,7 +465,7 @@ export class Engine {
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y
       if (!drag.moved && Math.hypot(dx, dy) < 4) return
       if (!drag.moved) { drag.moved = true; s.checkpoint() }
-      s.setRoom({ azimuth: THREE.MathUtils.clamp(drag.az - dx * 0.25, 12, 78), elevation: THREE.MathUtils.clamp(drag.el + dy * 0.2, 15, 65) })
+      s.setRoom({ azimuth: wrapAngle(drag.az - dx * 0.35), elevation: THREE.MathUtils.clamp(drag.el + dy * 0.2, 15, 65) })
       return
     }
     this.aim(e)
@@ -380,11 +474,9 @@ export class Engine {
     const snap = (v: number) => Math.round(v / GRID) * GRID
     let patch: Partial<Item> | undefined
     if (item.wall) {
-      const back = this.onPlane(new THREE.Vector3(0, 0, 1), s.room.depth / 2), left = this.onPlane(new THREE.Vector3(1, 0, 0), s.room.width / 2)
-      // The pointer is over the back wall when that hit lies right of the corner.
-      const useBack = !!back && back.x > -s.room.width / 2
-      const p = useBack ? back : left
-      if (p) patch = { wall: useBack ? 'back' : 'left', x: snap(p.x + (item.wall === 'back' ? drag.dx : 0)), z: snap(p.z + (item.wall === 'left' ? drag.dz : 0)), y: snap(p.y + drag.dy) }
+      // An item on a hidden wall stays on it, because the walls in view are behind it.
+      const on = this.wallAt(s.room, wallShown(item.wall, s.room.azimuth) ? undefined : item.wall), { axis } = WALLS[item.wall]
+      if (on) patch = { wall: on.wall, x: snap(on.point.x + (axis === 'x' ? drag.dx : 0)), z: snap(on.point.z + (axis === 'z' ? drag.dz : 0)), y: snap(on.point.y + drag.dy) }
     } else {
       const p = this.onPlane(new THREE.Vector3(0, 1, 0), -drag.height)
       if (p) patch = { x: snap(p.x + drag.dx), z: snap(p.z + drag.dz) }
@@ -420,9 +512,10 @@ export class Engine {
     if (!this.aim(e)) return false
     const { room, add } = useStore.getState(), { mount } = CATALOG[type]
     const height = mount === 'ceiling' ? room.height - 0.7 : 0
-    const p = mount === 'wall' ? this.onPlane(new THREE.Vector3(0, 0, 1), room.depth / 2) : this.onPlane(new THREE.Vector3(0, 1, 0), -height)
+    const on = mount === 'wall' ? this.wallAt(room) : undefined
+    const p = on?.point ?? this.onPlane(new THREE.Vector3(0, 1, 0), -height)
     if (!p) return false
-    const id = add(type, mount === 'wall' ? { x: p.x, y: p.y } : { x: p.x, z: p.z })
+    const id = add(type, on ? { wall: on.wall, x: p.x, y: p.y, z: p.z } : { x: p.x, z: p.z })
     this.drag = { id, dx: 0, dz: 0, dy: 0, height, saved: true }
     this.moveTo(e)
     return true
@@ -481,6 +574,8 @@ export class Engine {
     const outlined = this.outline.visible, ratio = this.renderer.getPixelRatio()
     try {
       this.outline.visible = false
+      this.stopTurning()
+      this.settle(Infinity)
       const aspect = this.frameRoom(room, shape)
       const height = Math.round(width / aspect)
       this.renderer.setPixelRatio(1)
@@ -520,7 +615,7 @@ export class Engine {
       }
       // Keeps controls near a corner from being cut off by the card's edge.
       const inset = (v: number) => THREE.MathUtils.clamp(v, 0.06, 0.94)
-      const markers = items.filter(linked).map((item): Marker => {
+      const markers = items.filter((i) => linked(i) && (!i.wall || wallShown(i.wall, room.azimuth))).map((item): Marker => {
         const def = CATALOG[item.type]
         const p = new THREE.Vector3(item.x, baseHeight(item, items, room) + def.anchor * stretchOf(item)[1], item.z).project(this.camera)
         return { entity: item.entity, left: inset((p.x + 1) / 2), top: inset((1 - p.y) / 2), icon: def.icon }

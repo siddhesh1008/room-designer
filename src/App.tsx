@@ -1,16 +1,17 @@
+import { mdiRotateLeft, mdiRotateRight } from '@mdi/js'
 import { useEffect, useRef, useState } from 'react'
 import { ExportDialog } from './ExportDialog'
 import { isEntityId, parseEntities } from './export/yaml'
 import { HaDialog } from './HaDialog'
 import { isReturning, useHa } from './ha/client'
-import { CATALOG, LIMITS, sizeLimits, sizeOf, standardSize, TEMPLATES, TYPES, type FloorKind, type Item, type ItemType, type Mood, type Seats, type Size } from './model'
+import { CATALOG, LIMITS, sizeLimits, sizeOf, standardSize, TEMPLATES, TYPES, WALLS, angleFor, wallShown, type FloorKind, type Item, type ItemType, type Mood, type Seats, type Size, type Wall } from './model'
 import { usePresets } from './presets'
 import { PresetsDialog } from './PresetsDialog'
 import { Engine } from './scene/engine'
 import { useStore } from './store'
 
 const GROUPS = [...new Set(TYPES.map((t) => CATALOG[t].group))]
-const WALLS = ['#e9e3d6', '#8fa79b', '#7f8fae', '#b9846a', '#c9a24f', '#5d6b73', '#a98a9d', '#3e4a5c']
+const PAINTS = ['#e9e3d6', '#8fa79b', '#7f8fae', '#b9846a', '#c9a24f', '#5d6b73', '#a98a9d', '#3e4a5c']
 const COLORS = ['#f1ebdf', '#d9c7a8', '#c46f4b', '#d8a24a', '#5f7d78', '#7d8fb3', '#4d7f4f', '#7d4a4a', '#8a5f3f', '#33373f']
 const GLOWS: [string, string][] = [['Candle', '#ff9a45'], ['Warm white', '#ffc58a'], ['Neutral white', '#ffe3c0'], ['Cool white', '#dfeaff'], ['Blue', '#6f9bff'], ['Pink', '#ff7fb0'], ['Green', '#7fe08a']]
 const FLOORS: [FloorKind, string][] = [['oak', 'Oak'], ['walnut', 'Walnut'], ['tile', 'Tile'], ['carpet', 'Carpet']]
@@ -60,7 +61,7 @@ function RoomPanel() {
       <Slider label="Depth" value={room.depth} onChange={(depth) => setRoom({ depth })} />
       <Segments label="Time of day" options={MOODS} value={room.mood} onPick={(mood) => set({ mood })} />
       <Segments label="Floor" options={FLOORS} value={room.floor} onPick={(floor) => set({ floor })} />
-      <Swatches label="Wall colour" colors={WALLS.map((c) => [c, c])} value={room.wall} onPick={(wall) => set({ wall })} />
+      <Swatches label="Wall colour" colors={PAINTS.map((c) => [c, c])} value={room.wall} onPick={(wall) => set({ wall })} />
       <h2>In this room</h2>
       {items.length ? (
         <ul className="contents">
@@ -118,12 +119,21 @@ function SizeFields({ item }: { item: Item }) {
   )
 }
 
-function ItemPanel({ item }: { item: Item }) {
+const WALL_OPTIONS = (['back', 'left', 'front', 'right'] as const).map((w): [Wall, string] => [w, w[0].toUpperCase() + w.slice(1)])
+
+function ItemPanel({ item, engine }: { item: Item; engine?: Engine }) {
   const { patch, move, setSeats, remove, duplicate, select, checkpoint, entities } = useStore()
   const known = useHa((s) => s.entities)
   const def = CATALOG[item.type]
   const set = (p: Partial<Item>) => { checkpoint(); patch(item.id, p) }
   const matching = entities.filter((e) => def.domains.includes(e.split('.')[0]))
+  const hang = (wall: Wall) => {
+    const from = WALLS[item.wall!], at = item[from.axis] * from.along * WALLS[wall].along
+    checkpoint()
+    move(item.id, { wall, x: at, z: at })
+    const { azimuth } = useStore.getState().room
+    if (!wallShown(wall, azimuth)) engine?.turnTo(angleFor(wall, azimuth), false)
+  }
   const valid = !item.entity || isEntityId(item.entity)
   return (
     <>
@@ -139,12 +149,12 @@ function ItemPanel({ item }: { item: Item }) {
       </label>
       {def.emits && <label className="switch"><span>{def.heat ? 'Heating in the preview' : 'On in the preview'}</span><input type="checkbox" role="switch" checked={item.on} onChange={(e) => patch(item.id, { on: e.target.checked })} /></label>}
       {item.type === 'sofa' && <Segments label="Sofa for" options={SEATS} value={`${item.seats ?? 3}`} onPick={(n) => setSeats(item.id, +n as Seats)} />}
+      {item.wall && <Segments label="Wall" options={WALL_OPTIONS} value={item.wall} onPick={hang} />}
       <SizeFields item={item} />
       {def.emits && !def.heat && <Swatches label="Light colour" colors={GLOWS} value={item.glow} onPick={(glow) => set({ glow })} />}
       <Swatches label={def.emits && !def.heat ? 'Lamp colour' : 'Colour'} colors={COLORS.map((c) => [c, c])} value={item.color} onPick={(color) => set({ color })} />
       <div className="actions">
         {!item.wall && <button onClick={() => { checkpoint(); move(item.id, { rot: item.rot - Math.PI / 4 }) }}>Turn <kbd>R</kbd></button>}
-        {item.wall && <button onClick={() => { checkpoint(); move(item.id, { wall: item.wall === 'back' ? 'left' : 'back', x: item.z, z: item.x }) }}>Other wall</button>}
         <button onClick={() => duplicate(item.id)}>Duplicate <kbd>D</kbd></button>
         <button className="danger" onClick={() => remove(item.id)}>Delete</button>
       </div>
@@ -190,9 +200,16 @@ export function App() {
       const go = (dx: number, dy: number) => {
         e.preventDefault()
         if (!e.repeat) s.checkpoint()
-        const n = 0.05
-        if (it.wall) s.move(it.id, { [it.wall === 'back' ? 'x' : 'z']: it.wall === 'back' ? it.x + dx * n : it.z - dx * n, y: it.y - dy * n })
-        else s.move(it.id, { x: it.x + dx * n, z: it.z + dy * n })
+        const n = 0.05, { azimuth } = s.room
+        if (it.wall) {
+          // Seen from behind, a wall's left and right are swapped.
+          const { axis, along } = WALLS[it.wall], way = wallShown(it.wall, azimuth) ? along : -along
+          s.move(it.id, { [axis]: it[axis] + dx * n * way, y: it.y - dy * n })
+        } else {
+          // Arrows follow the screen, whichever side the room is seen from.
+          const [c, k] = [[1, 0], [0, 1], [-1, 0], [0, -1]][Math.floor(azimuth / 90) % 4]
+          s.move(it.id, { x: it.x + (dx * c + dy * k) * n, z: it.z + (dy * c - dx * k) * n })
+        }
       }
       if (k === 'arrowleft') go(-1, 0)
       else if (k === 'arrowright') go(1, 0)
@@ -257,6 +274,11 @@ export function App() {
       <main>
         <div className="stage" ref={stage}>
           {failed && <p className="working">This browser can’t show 3D. Turn on hardware acceleration, or try another browser.</p>}
+          <div className="turns">
+            {([[-1, 'left', mdiRotateLeft], [1, 'right', mdiRotateRight]] as const).map(([way, name, icon]) => (
+              <button key={name} disabled={!engine} aria-label={`Turn the room ${name}`} title={`Turn the room ${name}`} onClick={() => engine?.turn(way)}><svg viewBox="0 0 24 24"><path d={icon} /></svg></button>
+            ))}
+          </div>
         </div>
         <div className="lights" aria-label="Light preview">
           {lamps.length ? (
@@ -272,7 +294,7 @@ export function App() {
         </div>
       </main>
 
-      <aside aria-label="Settings">{item ? <ItemPanel key={item.id} item={item} /> : <RoomPanel />}</aside>
+      <aside aria-label="Settings">{item ? <ItemPanel key={item.id} item={item} engine={engine} /> : <RoomPanel />}</aside>
       {exporting && engine && <ExportDialog engine={engine} onClose={() => setExporting(false)} />}
       {saving && <PresetsDialog onClose={() => setSaving(false)} />}
       {adding && engine && <HaDialog engine={engine} onClose={() => setAdding(false)} />}

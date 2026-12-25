@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { CATALOG, clampItem, LIMITS, makeItem, resizeItem, sizeLimits, standardSize, type Design, type FloorKind, type Item, type ItemType, type Mood, type Room, type Seats, type Size } from './model'
+import { CATALOG, clampItem, LIMITS, makeItem, resizeItem, sizeLimits, standardSize, WALL_NAMES, wrapAngle, type Design, type FloorKind, type Item, type ItemType, type Mood, type Room, type Seats, type Size } from './model'
 
 const KEY = 'room-designer-presets-v1'
 export const NAME_MAX = 60
@@ -27,7 +27,7 @@ function readRoom(v: Loose): Room {
     wall: colour(v.wall, '#8fa79b'),
     floor: oneOf<FloorKind>(v.floor, ['oak', 'walnut', 'tile', 'carpet'], 'oak'),
     mood: oneOf<Mood>(v.mood, ['day', 'dusk', 'night'], 'dusk'),
-    azimuth: num(v.azimuth, 42, 12, 78),
+    azimuth: wrapAngle(num(v.azimuth, 42, -360, 360)),
     elevation: num(v.elevation, 32, 15, 65),
   }
 }
@@ -43,7 +43,7 @@ function readItem(v: unknown, room: Room): Item | undefined {
     on: v.on === true,
   }
   if (def.emits) item.glow = colour(v.glow, base.glow!)
-  if (def.mount === 'wall') item.wall = oneOf(v.wall, ['back', 'left'] as const, 'back')
+  if (def.mount === 'wall') item.wall = oneOf(v.wall, WALL_NAMES, 'back')
   if (type === 'sofa' && [2, 3, 4].includes(v.seats as number)) item.seats = v.seats as Seats
   if (Array.isArray(v.size) && v.size.length === 3) {
     const size = standardSize(item).map((n, axis) => num((v.size as unknown[])[axis], n, 0.001)) as Size

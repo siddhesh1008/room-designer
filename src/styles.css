@@ -42,6 +42,9 @@ aside > * { flex-shrink: 0; }
 main { position: relative; min-width: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: radial-gradient(ellipse at 50% 42%, #343c4e, var(--ground) 72%); }
 .stage { position: relative; overflow: hidden; min-height: 0; }
 .stage canvas { position: absolute; inset: 0; touch-action: none; }
+.turns { position: absolute; right: 14px; bottom: 4px; z-index: 1; display: flex; gap: 8px; }
+.turns button { width: 40px; height: 40px; padding: 9px; border-radius: 50%; }
+.turns svg { display: block; fill: currentColor; }
 .lights { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 12px 16px 16px; }
 .lamp { display: flex; align-items: center; gap: 8px; }
 .lamp i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); }
