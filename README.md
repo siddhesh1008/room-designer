@@ -51,6 +51,7 @@ Or begin with an empty room and make it yours:
 - **Light it.** Switch every lamp on and off as you design, and pick its light colour.
 - **Connect it.** Give a lamp its entity, such as `light.sofa_lamp`, and it becomes a button on your dashboard.
 - **Heat it.** Hang a radiator under the window and connect its thermostat, such as tado. It shows the room's temperature, glows while it's heating, and opens the thermostat when tapped.
+- **Keep it.** Save a room as a preset with its own name and open it again from **Start from…**. Download presets as files to back them up or share them, and import them in any browser.
 - **Try it first.** Click through the finished card before you copy anything.
 
 <br>
@@ -137,7 +138,7 @@ Ten lights have 1,024 on and off combinations, but need only ten glow pictures. 
 - The heating glow needs a recent version of Home Assistant. Older ones still show the temperature.
 - Lights show as on or off. Live brightness and colour changes don't appear in the picture.
 - Home Assistant won't save more than 4 MB at once. The export lowers its picture quality if it gets close.
-- Your design is saved in the browser you made it in.
+- Your design and presets are saved in the browser you made them in. Preset files include the entity names you connected.
 - If you host Room Designer on an HTTPS site, it can only connect to a Home Assistant address that also uses HTTPS.
 
 <details>

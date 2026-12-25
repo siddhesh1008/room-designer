@@ -24,6 +24,7 @@ kbd { font: inherit; color: var(--muted); margin-left: 3px; }
 
 .app { height: 100dvh; min-width: 900px; display: grid; grid-template: 56px minmax(0, 1fr) / 236px minmax(0, 1fr) 288px; }
 .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.bar select { max-width: 130px; }
 .title { flex: 1; min-width: 80px; max-width: 320px; margin-right: auto; background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; font-size: 17px; font-weight: 650; }
 .title:hover { border-color: var(--line); }
 
@@ -119,5 +120,14 @@ dialog::backdrop { background: #10131ab0; }
 .devices li { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; align-items: center; }
 .devices small { display: block; color: var(--mint); }
 .devices select { width: 100%; text-overflow: ellipsis; }
+.save { display: flex; gap: 8px; }
+.note { background: #7fe0d01c; color: #c4f1e9; border-radius: 8px; padding: 9px 12px; font-size: 13px; overflow-wrap: anywhere; }
+.note button { padding: 0 0 0 8px; color: var(--mint); }
+.presets { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.presets li { display: flex; align-items: center; gap: 8px; }
+.presets span { flex: 1; min-width: 0; }
+.presets b, .presets small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.presets b { font-weight: 600; }
+.import { display: grid; justify-items: start; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
 .button { border-radius: 8px; padding: 7px 12px; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

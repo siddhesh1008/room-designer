@@ -4,6 +4,8 @@ import { isEntityId, parseEntities } from './export/yaml'
 import { HaDialog } from './HaDialog'
 import { isReturning, useHa } from './ha/client'
 import { CATALOG, LIMITS, sizeLimits, sizeOf, standardSize, TEMPLATES, TYPES, type FloorKind, type Item, type ItemType, type Mood, type Seats, type Size } from './model'
+import { usePresets } from './presets'
+import { PresetsDialog } from './PresetsDialog'
 import { Engine } from './scene/engine'
 import { useStore } from './store'
 
@@ -158,6 +160,8 @@ export function App() {
   const [failed, setFailed] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [adding, setAdding] = useState(isReturning)
+  const [saving, setSaving] = useState(false)
+  const presets = usePresets((s) => s.presets)
   const { room, items, selected, past, future, add, load, undo, redo, setRoom, setLights, patch, checkpoint } = useStore()
   const item = items.find((i) => i.id === selected)
   const lamps = items.filter((i) => CATALOG[i.type].emits)
@@ -218,10 +222,16 @@ export function App() {
     <div className="app">
       <header className="bar">
         <input className="title" aria-label="Room name" value={room.name} onFocus={checkpoint} onChange={(e) => setRoom({ name: e.target.value })} />
-        <select aria-label="Start from a template" value="" onChange={(e) => load(TEMPLATES[e.target.value]())}>
+        <select aria-label="Start from a template" value="" onChange={(e) => {
+          const [kind, name] = [e.target.value[0], e.target.value.slice(1)], mine = presets.find((p) => p.name === name)
+          if (kind === 't') load(TEMPLATES[name]())
+          else if (mine) load({ room: mine.room, items: mine.items })
+        }}>
           <option value="" disabled>Start from…</option>
-          {Object.keys(TEMPLATES).map((t) => <option key={t}>{t}</option>)}
+          {!!presets.length && <optgroup label="Your presets">{presets.map((p) => <option key={p.name} value={`p${p.name}`}>{p.name}</option>)}</optgroup>}
+          <optgroup label="Sample rooms">{Object.keys(TEMPLATES).map((t) => <option key={t} value={`t${t}`}>{t}</option>)}</optgroup>
         </select>
+        <button onClick={() => setSaving(true)}>Presets</button>
         <button disabled={!past.length} onClick={undo}>Undo</button>
         <button disabled={!future.length} onClick={redo}>Redo</button>
         <button disabled={!engine} onClick={() => setExporting(true)}>Copy YAML</button>
@@ -264,6 +274,7 @@ export function App() {
 
       <aside aria-label="Settings">{item ? <ItemPanel key={item.id} item={item} /> : <RoomPanel />}</aside>
       {exporting && engine && <ExportDialog engine={engine} onClose={() => setExporting(false)} />}
+      {saving && <PresetsDialog onClose={() => setSaving(false)} />}
       {adding && engine && <HaDialog engine={engine} onClose={() => setAdding(false)} />}
     </div>
   )
