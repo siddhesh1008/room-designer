@@ -9,6 +9,7 @@ import { usePresets } from './presets'
 import { PresetsDialog } from './PresetsDialog'
 import { Engine } from './scene/engine'
 import { useStore } from './store'
+import { isWeather, SKIES, SKY_NAMES, type Sky } from './weather'
 
 const GROUPS = [...new Set(TYPES.map((t) => CATALOG[t].group))]
 const PAINTS = ['#e9e3d6', '#8fa79b', '#7f8fae', '#b9846a', '#c9a24f', '#5d6b73', '#a98a9d', '#3e4a5c']
@@ -60,6 +61,18 @@ function RoomPanel() {
       <Slider label="Width" value={room.width} onChange={(width) => setRoom({ width })} />
       <Slider label="Depth" value={room.depth} onChange={(depth) => setRoom({ depth })} />
       <Segments label="Time of day" options={MOODS} value={room.mood} onPick={(mood) => set({ mood })} />
+      <fieldset className="field">
+        <legend>Weather in the windows</legend>
+        <input aria-label="Weather entity" list="weather" spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder="weather.forecast_home" value={room.weather ?? ''} aria-invalid={!!room.weather && !isWeather(room.weather)} onFocus={checkpoint} onChange={(e) => setRoom({ weather: e.target.value.trim().toLowerCase() || undefined })} />
+        <datalist id="weather">{entities.filter(isWeather).map((e) => <option key={e} value={e} />)}</datalist>
+        <small className={room.weather && !isWeather(room.weather) ? 'bad' : ''}>
+          {room.weather && !isWeather(room.weather) ? 'Use the form weather.forecast_home.' : items.some((i) => i.type === 'window') ? 'Your dashboard shows the live weather and the outside temperature.' : 'Add a window to see the weather.'}
+        </small>
+        <select aria-label="Preview the weather" value={room.sky ?? ''} onChange={(e) => set({ sky: (e.target.value || undefined) as Sky | undefined })}>
+          <option value="">Preview: match the time of day</option>
+          {SKY_NAMES.map((s) => <option key={s} value={s}>Preview: {SKIES[s].name.toLowerCase()}</option>)}
+        </select>
+      </fieldset>
       <Segments label="Floor" options={FLOORS} value={room.floor} onPick={(floor) => set({ floor })} />
       <Swatches label="Wall colour" colors={PAINTS.map((c) => [c, c])} value={room.wall} onPick={(wall) => set({ wall })} />
       <h2>In this room</h2>

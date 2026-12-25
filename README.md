@@ -18,9 +18,9 @@ A drag-and-drop room builder that turns into a live Home Assistant dashboard<br>
 
 <div align="center">
 
-<a href="docs/demo.mp4"><img src="docs/demo.webp" width="100%" alt="Demo: an empty room is furnished by dragging, with a sofa for four and a coffee table resized to fit, turned all the way around while the walls in the way fade, then switched to night and added to Home Assistant with one button, where tapping the lamps lights the room and turning up the thermostat makes the radiator glow"></a>
+<a href="docs/demo.mp4"><img src="docs/demo.webp" width="100%" alt="Demo: an empty room is furnished by dragging, with a sofa for four and a coffee table resized to fit, turned all the way around while the walls in the way fade, then switched to night and added to Home Assistant with one button, where tapping the lamps lights the room and turning up the thermostat makes the radiator glow and the windows change from a clear night to rain, snow and a storm"></a>
 
-<sub>From an empty room to a live Home Assistant dashboard in 54 seconds.</sub>
+<sub>From an empty room to a live Home Assistant dashboard in about a minute.</sub>
 
 <a href="docs/demo.mp4"><b>Open the full-quality video</b></a>
 
@@ -32,14 +32,14 @@ A drag-and-drop room builder that turns into a live Home Assistant dashboard<br>
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/room-day.webp" alt="Living room by day"></td>
-    <td width="33%"><img src="docs/room-dusk.webp" alt="Bedroom at dusk"></td>
-    <td width="33%"><img src="docs/room-night.webp" alt="Home office at night"></td>
+    <td width="33%"><img src="docs/room-day.webp" alt="Living room on a sunny day"></td>
+    <td width="33%"><img src="docs/room-dusk.webp" alt="Bedroom at dusk, with rain outside"></td>
+    <td width="33%"><img src="docs/room-night.webp" alt="Home office at night, with snow outside"></td>
   </tr>
   <tr>
-    <td align="center"><b>Living room</b><br><sub>by day</sub></td>
-    <td align="center"><b>Bedroom</b><br><sub>at dusk</sub></td>
-    <td align="center"><b>Home office</b><br><sub>at night</sub></td>
+    <td align="center"><b>Living room</b><br><sub>on a sunny day</sub></td>
+    <td align="center"><b>Bedroom</b><br><sub>on a rainy evening</sub></td>
+    <td align="center"><b>Home office</b><br><sub>on a snowy night</sub></td>
   </tr>
 </table>
 
@@ -52,8 +52,32 @@ Or begin with an empty room and make it yours:
 - **Light it.** Switch every lamp on and off as you design, and pick its light colour.
 - **Connect it.** Give a lamp its entity, such as `light.sofa_lamp`, and it becomes a button on your dashboard.
 - **Heat it.** Hang a radiator under the window and connect its thermostat, such as tado. It shows the room's temperature, glows while it's heating, and opens the thermostat when tapped.
+- **Look outside.** Connect your weather, such as `weather.forecast_home`, and the windows show sun, clouds, fog, rain, storms or snow as it happens, with the outside temperature.
 - **Keep it.** Save a room as a preset with its own name and open it again from **Start from…**. Download presets as files to back them up or share them, and import them in any browser.
 - **Try it first.** Click through the finished card before you copy anything.
+
+<br>
+
+## The weather outside your window
+
+Connect your weather entity, and the windows show what it's like outside right now.
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/weather-sunny.webp" alt="A window with sun and a small cloud outside"></td>
+    <td width="25%"><img src="docs/weather-rain.webp" alt="The same window with rain outside"></td>
+    <td width="25%"><img src="docs/weather-storm.webp" alt="The same window at dusk with lightning outside"></td>
+    <td width="25%"><img src="docs/weather-snow.webp" alt="The same window at night with snow outside"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Sunny</b></td>
+    <td align="center"><b>Rain</b></td>
+    <td align="center"><b>Thunderstorm</b></td>
+    <td align="center"><b>Snow</b></td>
+  </tr>
+</table>
+
+There are also views for clear nights, clouds and fog.
 
 <br>
 
@@ -138,6 +162,7 @@ Ten lights have 1,024 on and off combinations, but need only ten glow pictures. 
 
 - The heating glow needs a recent version of Home Assistant. Older ones still show the temperature.
 - The dashboard shows the room from the side you're viewing when you export it. Things on the hidden walls are left out, and the app tells you which.
+- Weather shows as still pictures, and the room's own daylight stays as you designed it.
 - Lights show as on or off. Live brightness and colour changes don't appear in the picture.
 - Home Assistant won't save more than 4 MB at once. The export lowers its picture quality if it gets close.
 - Your design and presets are saved in the browser you made them in. Preset files include the entity names you connected.

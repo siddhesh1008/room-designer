@@ -1,8 +1,10 @@
 import * as THREE from 'three'
 import { baseHeight, CATALOG, sizeOf, standardSize, stretchOf, TYPES, WALL_NAMES, WALLS, wallShown, wrapAngle, type FloorKind, type Item, type ItemType, type Mood, type Room, type Size, type Wall } from '../model'
 import { useStore } from '../store'
-import { isEntityId, type Layer, type Marker } from '../export/yaml'
+import { isEntityId, type Layer, type Marker, type Weather } from '../export/yaml'
+import { isWeather, SKIES, SKY_NAMES, type Sky } from '../weather'
 import { build, dispose, type Built } from './furniture'
+import { skyTexture } from './sky'
 
 const WALL = 0.12, SLAB = 0.14, GRID = 0.05
 /** What stays of a wall that is out of the way, and how long it takes to go. */
@@ -52,7 +54,7 @@ function floorTexture(kind: FloorKind) {
 export const MAX_BYTES = 3_200_000
 
 interface Node extends Built { key: string; item: Item; shown: boolean }
-export interface Rendered { base: string; layers: Layer[]; markers: Marker[]; aspect: number; bytes: number }
+export interface Rendered { base: string; weather?: Weather; layers: Layer[]; markers: Marker[]; aspect: number; bytes: number }
 
 export class Engine {
   private renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
@@ -65,6 +67,7 @@ export class Engine {
   /** The part of each wall that fades, with how much of it can be seen now. */
   private walls = {} as Record<Wall, { mesh: THREE.Mesh; materials: THREE.MeshStandardMaterial[]; seen: number }>
   /** Degrees the daylight has turned, so it always comes in over the hidden walls. */
+  private skies = new Map<string, THREE.Texture>()
   private sunTurn: number | undefined
   private lastDraw = 0
   private turnFrame = 0
@@ -122,6 +125,7 @@ export class Engine {
     cancelAnimationFrame(this.frame); cancelAnimationFrame(this.turnFrame)
     this.cleanup.forEach((fn) => fn())
     dispose(this.scene)
+    this.skies.forEach((t) => t.dispose())
     this.renderer.dispose()
     this.renderer.domElement.remove()
     this.label.remove()
@@ -150,8 +154,8 @@ export class Engine {
       node.group.position.set(item.x, baseHeight(item, items, room), item.z)
       node.group.rotation.y = spin
       node.group.scale.set(...stretch)
-      node.group.traverse((o) => { if (o instanceof THREE.Mesh && (o.material as THREE.Material).name === 'sky') (o.material as THREE.MeshBasicMaterial).color.set(MOODS[room.mood].window) })
     }
+    this.glaze(room.sky)
     this.applyLights((i) => i.on)
     const node = selected ? this.nodes.get(selected) : undefined
     this.outline.visible = !!node
@@ -168,6 +172,24 @@ export class Engine {
     }
     this.placeHandles()
     this.invalidate()
+  }
+
+  /** Sets what the windows look out on: a kind of weather, a plain colour, or the time of day. */
+  private glaze(view?: Sky | THREE.Color) {
+    const { mood } = useStore.getState().room
+    let map: THREE.Texture | null = null
+    if (typeof view === 'string') {
+      const key = `${view}|${mood}`
+      if (!this.skies.has(key)) this.skies.set(key, skyTexture(view, mood))
+      map = this.skies.get(key)!
+    }
+    for (const { group, item } of this.nodes.values()) if (item.type === 'window') group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || (o.material as THREE.Material).name !== 'sky') return
+      const pane = o.material as THREE.MeshBasicMaterial
+      if (!pane.map !== !map) pane.needsUpdate = true
+      pane.map = map
+      pane.color.set(view instanceof THREE.Color ? view : map ? '#ffffff' : MOODS[mood].window)
+    })
   }
 
   private syncRoom(room: Room) {
@@ -599,6 +621,9 @@ export class Engine {
       const linked = (i: Item) => isEntityId(i.entity)
       // Lights without an entity can never change, so they are painted in as they look now.
       const fixed = (i: Item) => !linked(i) && i.on
+      const outside = isWeather(room.weather) ? room.weather! : ''
+      // With live weather, the picture below it is only seen while the weather is unknown.
+      this.glaze(outside ? undefined : room.sky)
       const dark = shoot(fixed)
       const base = encode(false)
       const layers: Layer[] = []
@@ -613,14 +638,29 @@ export class Engine {
         g.putImageData(lit, 0, 0)
         layers.push({ entity, image: encode(true) })
       }
+      const weather = outside ? await this.renderWeather(outside, () => shoot(fixed), (d) => { g.putImageData(d, 0, 0); return encode(false) }) : undefined
       // Keeps controls near a corner from being cut off by the card's edge.
       const inset = (v: number) => THREE.MathUtils.clamp(v, 0.06, 0.94)
+      // On the sill, so the view stays clear. `across` runs from -0.5 to 0.5 over the window's width.
+      const sill = (i: Item, across: number) => {
+        const { axis, along } = WALLS[i.wall ?? 'back'], [w, h] = sizeOf(i), p = new THREE.Vector3(i.x, i.y - h / 2, i.z)
+        p[axis] += across * w * along
+        return p.project(this.camera)
+      }
       const markers = items.filter((i) => linked(i) && (!i.wall || wallShown(i.wall, room.azimuth))).map((item): Marker => {
         const def = CATALOG[item.type]
-        const p = new THREE.Vector3(item.x, baseHeight(item, items, room) + def.anchor * stretchOf(item)[1], item.z).project(this.camera)
+        const p = weather && item.type === 'window' ? sill(item, -0.27) : new THREE.Vector3(item.x, baseHeight(item, items, room) + def.anchor * stretchOf(item)[1], item.z).project(this.camera)
         return { entity: item.entity, left: inset((p.x + 1) / 2), top: inset((1 - p.y) / 2), icon: def.icon }
       })
-      return { base, layers, markers, aspect, bytes: base.length + layers.reduce((n, l) => n + l.image.length, 0) }
+      if (weather) {
+        // The temperature goes on the biggest window in view, beside that window's own icon.
+        const area = (i: Item) => sizeOf(i)[0] * sizeOf(i)[1]
+        const pane = items.filter((i) => i.type === 'window' && wallShown(i.wall ?? 'back', room.azimuth)).sort((a, b) => area(b) - area(a))[0]
+        const p = sill(pane, linked(pane) ? 0.27 : 0)
+        markers.push({ entity: weather.entity, left: inset((p.x + 1) / 2), top: inset((1 - p.y) / 2), outside: true })
+      }
+      const sky = Object.entries(weather?.images ?? {}).reduce((n, [k, image]) => n + image.length * SKIES[k as Sky].states.length, 0)
+      return { base, weather, layers, markers, aspect, bytes: base.length + sky + layers.reduce((n, l) => n + l.image.length, 0) }
     } finally {
       this.outline.visible = outlined
       this.renderer.setPixelRatio(ratio)
@@ -628,5 +668,30 @@ export class Engine {
       this.sync()
       this.resize()
     }
+  }
+
+  /** One picture per kind of weather, holding only the window panes. Nothing if no pane can be seen. */
+  private async renderWeather(entity: string, shoot: () => ImageData, encode: (d: ImageData) => string): Promise<Weather | undefined> {
+    // Black and white panes differ only where glass is in view, which gives a mask with soft edges.
+    this.glaze(new THREE.Color(0, 0, 0)); const black = shoot().data
+    this.glaze(new THREE.Color(1, 1, 1)); const white = shoot().data
+    let full = 0
+    for (let p = 0; p < black.length; p += 4) full = Math.max(full, white[p] - black[p])
+    if (full < 40) return
+    const glass: number[] = []
+    for (let p = 0; p < black.length; p += 4) if (white[p] - black[p] > 2) glass.push(p)
+    const images: Weather['images'] = {}
+    for (const sky of SKY_NAMES) {
+      await new Promise((r) => setTimeout(r))
+      this.glaze(sky)
+      const lit = shoot().data, out = new ImageData(this.renderer.domElement.width / 2, this.renderer.domElement.height / 2)
+      for (const p of glass) {
+        const a = Math.min(1, (white[p] - black[p]) / full)
+        for (let c = p; c < p + 3; c++) out.data[c] = (lit[c] - black[c]) / a
+        out.data[p + 3] = a * 255
+      }
+      images[sky] = encode(out)
+    }
+    return { entity, images }
   }
 }
