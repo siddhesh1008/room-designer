@@ -1,7 +1,7 @@
 import { mdiCeilingLight, mdiEye, mdiFloorLamp, mdiLamp, mdiRadiator, mdiTelevision, mdiWallSconce } from '@mdi/js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isActive, isClimate, isEntityId, isReading, isToggle, toYaml, type Format } from './export/yaml'
-import { CATALOG } from './model'
+import { CATALOG, hiddenItems } from './model'
 import { MAX_BYTES, type Engine, type Rendered } from './scene/engine'
 import { useStore } from './store'
 
@@ -36,6 +36,7 @@ export function ExportDialog({ engine, onClose }: { engine: Engine; onClose: () 
   const yaml = useMemo(() => (result ? toYaml(result, format, room.name || 'Room') : ''), [result, format, room.name])
   const name = (list: typeof items) => [...new Set(list.map((i) => CATALOG[i.type].name))].join(', ')
   const unlinked = items.filter((i) => CATALOG[i.type].emits && !i.entity)
+  const unseen = hiddenItems({ room, items })
   const invalid = items.filter((i) => i.entity && !isEntityId(i.entity))
   const tooBig = !!result && result.bytes > MAX_BYTES
 
@@ -78,6 +79,7 @@ export function ExportDialog({ engine, onClose }: { engine: Engine; onClose: () 
         </section>
         <section className="steps">
           {!!unlinked.length && <p className="warn">Not connected: {name(unlinked)}. They will stay exactly as they look now. Select one in the room to give it an entity.</p>}
+          {!!unseen.length && <p className="warn">Not in this picture, because their wall is hidden from this side: {name(unseen)}. Turn the room to show them.</p>}
           {!!invalid.length && <p className="warn">Left out, because the entity isn’t valid: {name(invalid)}. Entities look like <code>light.sofa_lamp</code>.</p>}
           {tooBig && <p className="warn">This is close to Home Assistant’s 4 MB limit and may not save. Use fewer separate lights.</p>}
           <div className="segments" role="group" aria-label="What to copy">

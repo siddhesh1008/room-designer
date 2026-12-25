@@ -1,7 +1,7 @@
 import { load } from 'js-yaml'
 import { describe, expect, it } from 'vitest'
 import { isActive, parseEntities, toYaml } from './export/yaml'
-import { baseHeight, CATALOG, clampItem, findSpot, halfExtents, hostOf, makeItem, moveItem, resizeItem, seatItem, sizeLimits, sizeOf, TEMPLATES, TYPES, type Size } from './model'
+import { baseHeight, CATALOG, clampItem, findSpot, halfExtents, hostOf, makeItem, moveItem, resizeItem, seatItem, sizeLimits, sizeOf, TEMPLATES, TYPES, WALL_NAMES, WALLS, wallShown, angleFor, hiddenItems, type Size } from './model'
 
 const { room } = TEMPLATES['Living room']()
 
@@ -72,6 +72,31 @@ describe('resizing', () => {
     const door = one(makeItem('door'), [0.92, 1.8, 0.08])
     expect(door.y - 0.9).toBeCloseTo(0)
     expect(one(door, CATALOG.door.size).size).toBeUndefined()
+  })
+})
+
+describe('four walls', () => {
+  it('always shows the two walls behind the room, and never the ones in front', () => {
+    const shown = (a: number) => WALL_NAMES.filter((w) => wallShown(w, a))
+    expect([42, 130, 225, 310].map(shown)).toEqual([['back', 'left'], ['left', 'front'], ['front', 'right'], ['back', 'right']])
+    for (let a = -360; a <= 720; a++) for (const w of WALL_NAMES) expect(wallShown(w, angleFor(w, a))).toBe(true)
+  })
+  it('keeps items flush on their wall when they move or grow', () => {
+    for (const wall of WALL_NAMES) {
+      const { axis, side, along } = WALLS[wall], other = axis === 'x' ? 'z' : 'x', half = (axis === 'x' ? room.depth : room.width) / 2
+      const w = clampItem(makeItem('window', { wall, y: 1.5 }), room), [width, height, depth] = sizeOf(w)
+      expect(w[other]).toBeCloseTo(side * half)
+      const wide = resizeItem([w], w.id, [width + 0.4, height, depth], room, [1, 0, 0])[0]
+      expect(wide[axis] - w[axis]).toBeCloseTo(0.2 * along); expect(wide[other]).toBe(w[other])
+      expect(Math.abs(moveItem([w], w.id, { [axis]: 99 }, room)[0][axis])).toBeLessThan((axis === 'x' ? room.width : room.depth) / 2)
+    }
+  })
+  it('puts new wall items where they can be seen', () => {
+    for (const azimuth of [42, 130, 225, 310]) {
+      const r = { ...room, azimuth }, items = [findSpot(makeItem('window'), [], r)]
+      items.push(findSpot(makeItem('radiator'), items, r)); items.push(findSpot(makeItem('picture'), items, r))
+      expect(hiddenItems({ room: r, items })).toEqual([])
+    }
   })
 })
 

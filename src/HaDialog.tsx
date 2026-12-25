@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { toConfig } from './export/yaml'
 import { disconnect, explain, publish, resume, signIn, target, useHa } from './ha/client'
 import { connectable, suggest } from './ha/match'
-import { CATALOG, type Item } from './model'
+import { CATALOG, hiddenItems, type Item } from './model'
 import { MAX_BYTES, type Engine } from './scene/engine'
 import { useStore } from './store'
 
@@ -60,6 +60,7 @@ function Setup({ engine }: { engine: Engine }) {
     setStep('')
   }
 
+  const unseen = hiddenItems(useStore.getState())
   if (done) return (
     <div className="ha-body">
       <h3>{done.updated ? `“${name}” is up to date` : `“${name}” is in your sidebar`}</h3>
@@ -92,6 +93,7 @@ function Setup({ engine }: { engine: Engine }) {
           <p className="hint">Lamps and radiators you don’t connect keep the look they have now.</p>
         </fieldset>
       ) : <p className="hint">This room has no lamps or devices, so it will be a picture only.</p>}
+      {!!unseen.length && <p className="warn">Not on the dashboard, because their wall is hidden from this side: {[...new Set(unseen.map((i) => CATALOG[i.type].name))].join(', ')}. Turn the room to show them.</p>}
       {found && <p>{found.existing ? <>This replaces the room on your <b>{name}</b> dashboard with this version.</> : <>This adds a new dashboard called <b>{name}</b>. Your other dashboards stay as they are.</>}</p>}
       {error && <p className="warn" role="alert">{error}</p>}
       <div className="actions"><button className="primary" disabled={!!step || !found} onClick={() => void add()}>{step || (found?.existing ? 'Update dashboard' : 'Add dashboard')}</button></div>
