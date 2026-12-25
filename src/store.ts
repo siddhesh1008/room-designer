@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { CATALOG, clampItem, findSpot, makeItem, moveItem, newId, resizeItem, seatItem, TEMPLATES, type Design, type Item, type ItemType, type Room, type Seats, type Size } from './model'
+import { CATALOG, clampItem, findSpot, makeItem, moveItem, newId, resizeItem, restyleItem, seatItem, TEMPLATES, type Design, type Item, type ItemType, type Room, type Seats, type Size } from './model'
 
 const KEY = 'room-designer-v1'
 
@@ -17,6 +17,8 @@ interface State extends Design {
   /** See `resizeItem` for `grow`. */
   resize(id: string, size: Size, grow?: Size): void
   setSeats(id: string, seats: Seats): void
+  /** Picks a ready-made size. Part of a drag when `record` is false, which has its own undo step. */
+  setVariant(id: string, variant: string, record?: boolean): void
   remove(id: string): void
   duplicate(id: string): void
   select(id: string | null): void
@@ -63,6 +65,10 @@ export const useStore = create<State>((set, get) => {
     setSeats: (id, seats) => {
       get().checkpoint()
       set((s) => ({ items: seatItem(s.items, id, seats, s.room) }))
+    },
+    setVariant: (id, variant, record = true) => {
+      if (record) get().checkpoint()
+      set((s) => ({ items: restyleItem(s.items, id, variant, s.room) }))
     },
     remove: (id) => {
       get().checkpoint()

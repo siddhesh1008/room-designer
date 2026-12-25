@@ -4,7 +4,7 @@ import { ExportDialog } from './ExportDialog'
 import { isEntityId, parseEntities } from './export/yaml'
 import { HaDialog } from './HaDialog'
 import { isReturning, useHa } from './ha/client'
-import { CATALOG, LIMITS, sizeLimits, sizeOf, standardSize, TEMPLATES, TYPES, WALLS, angleFor, wallShown, type FloorKind, type Item, type ItemType, type Mood, type Seats, type Size, type Wall } from './model'
+import { CATALOG, LIMITS, sizeLimits, sizeOf, standardSize, TEMPLATES, TYPES, WALLS, angleFor, wallShown, type FloorKind, type Item, type ItemType, type Mood, type Seats, type Size, type Wall, variantOf, VARIANTS } from './model'
 import { usePresets } from './presets'
 import { PresetsDialog } from './PresetsDialog'
 import { Engine } from './scene/engine'
@@ -135,7 +135,7 @@ function SizeFields({ item }: { item: Item }) {
 const WALL_OPTIONS = (['back', 'left', 'front', 'right'] as const).map((w): [Wall, string] => [w, w[0].toUpperCase() + w.slice(1)])
 
 function ItemPanel({ item, engine }: { item: Item; engine?: Engine }) {
-  const { patch, move, setSeats, remove, duplicate, select, checkpoint, entities } = useStore()
+  const { patch, move, setSeats, setVariant, remove, duplicate, select, checkpoint, entities } = useStore()
   const known = useHa((s) => s.entities)
   const def = CATALOG[item.type]
   const set = (p: Partial<Item>) => { checkpoint(); patch(item.id, p) }
@@ -147,6 +147,7 @@ function ItemPanel({ item, engine }: { item: Item; engine?: Engine }) {
     const { azimuth } = useStore.getState().room
     if (!wallShown(wall, azimuth)) engine?.turnTo(angleFor(wall, azimuth), false)
   }
+  const variants = VARIANTS[item.type]
   const valid = !item.entity || isEntityId(item.entity)
   return (
     <>
@@ -162,6 +163,12 @@ function ItemPanel({ item, engine }: { item: Item; engine?: Engine }) {
       </label>
       {def.emits && <label className="switch"><span>{def.heat ? 'Heating in the preview' : 'On in the preview'}</span><input type="checkbox" role="switch" checked={item.on} onChange={(e) => patch(item.id, { on: e.target.checked })} /></label>}
       {item.type === 'sofa' && <Segments label="Sofa for" options={SEATS} value={`${item.seats ?? 3}`} onPick={(n) => setSeats(item.id, +n as Seats)} />}
+      {variants && (
+        <div className="field">
+          <Segments label={variants.label} options={Object.entries(variants.options).map(([k, v]): [string, string] => [k, v.name])} value={variantOf(item)!} onPick={(v) => setVariant(item.id, v)} />
+          {variants.hint && <small>{variants.hint}</small>}
+        </div>
+      )}
       {item.wall && <Segments label="Wall" options={WALL_OPTIONS} value={item.wall} onPick={hang} />}
       <SizeFields item={item} />
       {def.emits && !def.heat && <Swatches label="Light colour" colors={GLOWS} value={item.glow} onPick={(glow) => set({ glow })} />}

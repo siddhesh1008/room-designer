@@ -7,7 +7,7 @@ export type Mood = 'day' | 'dusk' | 'night'
 export type FloorKind = 'oak' | 'walnut' | 'tile' | 'carpet'
 export type ItemType =
   | 'sofa' | 'armchair' | 'bed' | 'coffeeTable' | 'nightstand' | 'desk' | 'chair' | 'diningTable'
-  | 'bookshelf' | 'wardrobe' | 'tv' | 'rug' | 'plant'
+  | 'table' | 'workbench' | 'bookshelf' | 'cubeShelf' | 'pegboard' | 'wardrobe' | 'tv' | 'rug' | 'plant'
   | 'window' | 'door' | 'picture' | 'radiator'
   | 'floorLamp' | 'tableLamp' | 'pendant' | 'wallLight' | 'sensor'
 
@@ -30,6 +30,8 @@ export interface Item {
   size?: Size
   /** Sofas only: how many people it is for. Three when not set. */
   seats?: Seats
+  /** One of the ready-made sizes in VARIANTS. The standard one when not set. */
+  variant?: string
   color: string
   glow?: string
   entity: string
@@ -62,8 +64,11 @@ export interface Def {
   mount: Mount
   size: Size
   color: string
-  /** Height of a top that small items can stand on. */
-  surface?: number
+  /** Small items can stand on top. `free` is a clear spot there, as x and z from the middle. */
+  surface?: true
+  free?: [number, number]
+  /** May stand on a table as well as on the floor. */
+  stands?: true
   /** Gives off light when its entity is on. */
   emits?: boolean
   /** Its glow means "heating now" rather than a light being on. */
@@ -86,15 +91,19 @@ export const CATALOG: Record<ItemType, Def> = {
   armchair: { name: 'Armchair', group: 'Seating & beds', mount: 'floor', size: [0.88, 0.82, 0.86], color: '#c46f4b', anchor: 0.6, domains: ANY },
   bed: { name: 'Bed', group: 'Seating & beds', mount: 'floor', size: [1.7, 1.05, 2.1], color: '#7d8fb3', anchor: 0.6, domains: ANY },
   chair: { name: 'Chair', group: 'Seating & beds', mount: 'floor', size: [0.48, 0.86, 0.5], color: '#d8a24a', anchor: 0.5, domains: ANY },
-  coffeeTable: { name: 'Coffee table', group: 'Tables & storage', mount: 'floor', size: [1.1, 0.4, 0.6], color: '#a8754a', surface: 0.4, anchor: 0.45, domains: ANY },
-  nightstand: { name: 'Side table', group: 'Tables & storage', mount: 'floor', size: [0.48, 0.52, 0.42], color: '#b98656', surface: 0.52, anchor: 0.4, domains: ANY },
-  desk: { name: 'Desk', group: 'Tables & storage', mount: 'floor', size: [1.4, 0.74, 0.68], color: '#b98656', surface: 0.74, anchor: 0.8, domains: ANY },
-  diningTable: { name: 'Dining table', group: 'Tables & storage', mount: 'floor', size: [1.6, 0.75, 0.9], color: '#94623c', surface: 0.75, anchor: 0.8, domains: ANY },
+  coffeeTable: { name: 'Coffee table', group: 'Tables & storage', mount: 'floor', size: [1.1, 0.4, 0.6], color: '#a8754a', surface: true, anchor: 0.45, domains: ANY },
+  nightstand: { name: 'Side table', group: 'Tables & storage', mount: 'floor', size: [0.48, 0.52, 0.42], color: '#b98656', surface: true, anchor: 0.4, domains: ANY },
+  desk: { name: 'Desk', group: 'Tables & storage', mount: 'floor', size: [1.4, 0.74, 0.68], color: '#b98656', surface: true, free: [0.48, -0.05], anchor: 0.8, domains: ANY },
+  diningTable: { name: 'Dining table', group: 'Tables & storage', mount: 'floor', size: [1.6, 0.75, 0.9], color: '#94623c', surface: true, anchor: 0.8, domains: ANY },
+  table: { name: 'Plain table', group: 'Tables & storage', mount: 'floor', size: [1.2, 0.74, 0.7], color: '#d9c7a8', surface: true, anchor: 0.78, domains: ANY },
+  workbench: { name: 'Workbench', group: 'Tables & storage', mount: 'floor', size: [1.6, 0.9, 0.7], color: '#c2935e', surface: true, free: [0.55, -0.1], anchor: 0.95, domains: ANY },
   bookshelf: { name: 'Bookshelf', group: 'Tables & storage', mount: 'floor', size: [0.9, 1.85, 0.32], color: '#9c6b43', anchor: 1.1, domains: ANY },
+  cubeShelf: { name: 'Cube shelf', group: 'Tables & storage', mount: 'floor', size: [0.77, 1.47, 0.39], color: '#f1efe9', surface: true, anchor: 0.75, domains: ANY },
+  pegboard: { name: 'Pegboard', group: 'Tables & storage', mount: 'wall', size: [0.56, 0.56, 0.1], color: '#f4f3ef', hang: 1.45, anchor: 0, domains: ANY },
   wardrobe: { name: 'Wardrobe', group: 'Tables & storage', mount: 'floor', size: [1.3, 2.05, 0.6], color: '#e3e1da', anchor: 1.1, domains: ANY },
   tv: { name: 'TV unit', group: 'Tables & storage', mount: 'floor', size: [1.7, 1.25, 0.42], color: '#8b5e3c', emits: true, icon: 'mdi:television', anchor: 0.85, domains: ['media_player', 'switch'] },
   rug: { name: 'Rug', group: 'Decor', mount: 'floor', size: [2.4, 0.02, 1.6], color: '#d9c7a8', anchor: 0.02, domains: ANY },
-  plant: { name: 'Plant', group: 'Decor', mount: 'floor', size: [0.55, 1.25, 0.55], color: '#4d7f4f', anchor: 0.7, domains: ANY },
+  plant: { name: 'Plant', group: 'Decor', mount: 'floor', size: [0.55, 1.25, 0.55], color: '#4d7f4f', stands: true, anchor: 0.7, domains: ANY },
   picture: { name: 'Picture', group: 'Decor', mount: 'wall', size: [0.8, 0.6, 0.05], color: '#d9694f', hang: 1.6, anchor: 0, domains: ANY },
   floorLamp: { name: 'Floor lamp', group: 'Lights', mount: 'floor', size: [0.42, 1.6, 0.42], color: '#efe3cd', emits: true, icon: 'mdi:floor-lamp', anchor: 1.42, domains: LIGHT },
   tableLamp: { name: 'Table lamp', group: 'Lights', mount: 'top', size: [0.28, 0.44, 0.28], color: '#efe3cd', emits: true, icon: 'mdi:lamp', anchor: 0.32, domains: LIGHT },
@@ -104,6 +113,26 @@ export const CATALOG: Record<ItemType, Def> = {
   door: { name: 'Door', group: 'Walls & devices', mount: 'wall', size: [0.92, 2.06, 0.08], color: '#f2efe8', hang: 1.03, grounded: true, anchor: 0, domains: ['binary_sensor', 'lock', 'cover'] },
   radiator: { name: 'Radiator', group: 'Walls & devices', mount: 'wall', size: [1.12, 0.6, 0.13], color: '#f4f3ee', emits: true, heat: true, icon: 'mdi:radiator', hang: 0.46, grounded: true, anchor: 0, domains: ['climate', 'switch'] },
   sensor: { name: 'Sensor', group: 'Walls & devices', mount: 'wall', size: [0.13, 0.13, 0.04], color: '#f7f7f5', hang: 1.45, anchor: 0, domains: ['sensor', 'binary_sensor', 'climate'] },
+}
+
+/** Ready-made sizes to pick from. An item without a choice has the standard one. */
+export const VARIANTS: Partial<Record<ItemType, { label: string; hint?: string; standard: string; options: Record<string, { name: string; size: Size }> }>> = {
+  cubeShelf: {
+    standard: '2x4', label: 'Cubes, wide × high', hint: 'The same sizes as IKEA KALLAX.',
+    options: { '2x2': { name: '2 × 2', size: [0.77, 0.77, 0.39] }, '2x4': { name: '2 × 4', size: [0.77, 1.47, 0.39] }, '4x2': { name: '4 × 2', size: [1.47, 0.77, 0.39] }, '4x4': { name: '4 × 4', size: [1.47, 1.47, 0.39] } },
+  },
+  pegboard: {
+    standard: '56', label: 'Board width', hint: 'The same sizes as IKEA SKÅDIS.',
+    options: { '56': { name: '56 cm', size: [0.56, 0.56, 0.1] }, '36': { name: '36 cm', size: [0.36, 0.56, 0.1] }, '76': { name: '76 cm', size: [0.76, 0.56, 0.1] } },
+  },
+  plant: {
+    standard: 'tall', label: 'Plant', hint: 'Drag it onto a table and it becomes a small pot plant.',
+    options: { tall: { name: 'Tall', size: [0.55, 1.25, 0.55] }, small: { name: 'Small', size: [0.3, 0.6, 0.3] } },
+  },
+}
+export const variantOf = ({ type, variant }: Pick<Item, 'type' | 'variant'>) => {
+  const choice = VARIANTS[type]
+  return choice && (variant && Object.hasOwn(choice.options, variant) ? variant : choice.standard)
 }
 
 export const TYPES = Object.keys(CATALOG) as ItemType[]
@@ -149,12 +178,13 @@ export const hiddenItems = ({ room, items }: Design) => items.filter((i) => i.wa
 /** The smallest quarter turn that brings a wall into view. */
 export const angleFor = (wall: Wall, azimuth: number) => azimuth + [0, 90, -90, 180].find((t) => wallShown(wall, azimuth + t))!
 
-type Sized = Pick<Item, 'type' | 'size' | 'seats'>
+type Sized = Pick<Item, 'type' | 'size' | 'seats' | 'variant'>
 const SOFA_WIDTH: Record<Seats, number> = { 2: 1.6, 3: 2.1, 4: 2.7 }
 
 /** The size an item has before anyone resizes it. */
-export function standardSize({ type, seats }: Sized): Size {
-  const { size } = CATALOG[type]
+export function standardSize({ type, seats, variant }: Sized): Size {
+  const { size } = CATALOG[type], picked = variantOf({ type, variant })
+  if (picked) return VARIANTS[type]!.options[picked].size
   return type === 'sofa' && seats ? [SOFA_WIDTH[seats], size[1], size[2]] : size
 }
 export const sizeOf = (item: Sized): Size => item.size ?? standardSize(item)
@@ -207,11 +237,13 @@ export function clampItem(item: Item, room: Room): Item {
 }
 
 /** Height of the top that small items can stand on, or 0. */
-const surfaceOf = (item: Item) => (CATALOG[item.type].surface ?? 0) * stretchOf(item)[1]
+export const surfaceOf = (item: Item) => (CATALOG[item.type].surface ? sizeOf(item)[1] : 0)
+/** Whether an item may stand on a table. */
+export const canStand = ({ type }: Pick<Item, 'type'>) => CATALOG[type].mount === 'top' || !!CATALOG[type].stands
 
 /** The table (if any) that a small item is standing on. */
 export function hostOf(item: Item, items: Item[]): Item | undefined {
-  if (CATALOG[item.type].mount !== 'top') return
+  if (!canStand(item)) return
   let best: Item | undefined
   for (const host of items) {
     const surface = surfaceOf(host), size = sizeOf(host)
@@ -299,6 +331,14 @@ export function seatItem(items: Item[], id: string, seats: Seats, room: Room): I
   return resizeItem(items.map((i) => (i === old ? next : i)), id, [standardSize(next)[0], size[1], size[2]], room)
 }
 
+/** Picks one of the ready-made sizes. */
+export function restyleItem(items: Item[], id: string, variant: string, room: Room): Item[] {
+  const old = items.find((i) => i.id === id)
+  if (!old || !VARIANTS[old.type] || !Object.hasOwn(VARIANTS[old.type]!.options, variant)) return items
+  const next = { ...old, variant, size: sizeOf(old) }
+  return resizeItem(items.map((i) => (i === old ? next : i)), id, standardSize(next), room)
+}
+
 /** Whether a wall item overlaps another one, or a radiator would end up behind furniture. */
 function blocked(item: Item, items: Item[]): boolean {
   const [w, h, d] = sizeOf(item), back = WALLS[item.wall ?? 'back'].axis === 'x'
@@ -337,8 +377,12 @@ export function findSpot(item: Item, items: Item[], room: Room): Item {
     return clampItem(item, room)
   }
   if (def.mount === 'top') {
-    const host = items.find((h) => CATALOG[h.type].surface && !items.some((i) => hostOf(i, items)?.id === h.id))
-    if (host) return clampItem({ ...item, x: host.x, z: host.z }, room)
+    // Lowest first, so a lamp goes on a table before the top of a shelf.
+    const host = items.filter((h) => surfaceOf(h) && !items.some((i) => hostOf(i, items)?.id === h.id)).sort((a, b) => surfaceOf(a) - surfaceOf(b))[0]
+    if (host) {
+      const [w, , d] = stretchOf(host), [fx, fz] = CATALOG[host.type].free ?? [0, 0], c = Math.cos(host.rot), s = Math.sin(host.rot)
+      return clampItem({ ...item, x: host.x + fx * w * c + fz * d * s, z: host.z - fx * w * s + fz * d * c }, room)
+    }
   }
   if (def.mount === 'ceiling' || item.type === 'rug') return clampItem(item, room)
   const blockers = items.filter((o) => CATALOG[o.type].mount === 'floor' && o.type !== 'rug')

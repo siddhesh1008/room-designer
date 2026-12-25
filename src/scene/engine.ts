@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { baseHeight, CATALOG, sizeOf, standardSize, stretchOf, TYPES, WALL_NAMES, WALLS, wallShown, wrapAngle, type FloorKind, type Item, type ItemType, type Mood, type Room, type Size, type Wall } from '../model'
+import { surfaceOf, hostOf, canStand, baseHeight, CATALOG, sizeOf, standardSize, stretchOf, TYPES, WALL_NAMES, WALLS, wallShown, wrapAngle, type FloorKind, type Item, type ItemType, type Mood, type Room, type Size, type Wall } from '../model'
 import { useStore } from '../store'
 import { isEntityId, type Layer, type Marker, type Weather } from '../export/yaml'
 import { isWeather, SKIES, SKY_NAMES, type Sky } from '../weather'
@@ -82,7 +82,7 @@ export class Engine {
   private busy = false
   private queue: Promise<unknown> = Promise.resolve()
   private cleanup: (() => void)[] = []
-  private drag: { id: string; axis: number; grow: Size; start: number; x: number; y: number; dx: number; dy: number; saved: boolean } | { id: string; dx: number; dz: number; dy: number; height: number; saved: boolean } | { orbit: true; x: number; y: number; az: number; el: number; moved: boolean } | null = null
+  private drag: { id: string; axis: number; grow: Size; start: number; x: number; y: number; dx: number; dy: number; saved: boolean } | { id: string; dx: number; dz: number; dy: number; height: number; saved: boolean; floor?: string } | { orbit: true; x: number; y: number; az: number; el: number; moved: boolean } | null = null
 
   constructor(private host: HTMLElement) {
     const { renderer, scene, sun } = this
@@ -140,7 +140,7 @@ export class Engine {
     for (const [id, node] of this.nodes) if (!alive.has(id)) { this.scene.remove(node.group); dispose(node.group); this.nodes.delete(id) }
     for (const item of items) {
       const stretch = stretchOf(item)
-      const key = `${item.type}|${item.color}|${item.glow}|${item.seats}|${item.type === 'radiator' ? stretch[0] : ''}`
+      const key = `${item.type}|${item.color}|${item.glow}|${item.seats}|${item.variant}|${item.type === 'radiator' ? stretch[0] : ''}`
       let node = this.nodes.get(item.id)
       if (node?.key !== key) {
         if (node) { this.scene.remove(node.group); dispose(node.group) }
@@ -456,10 +456,12 @@ export class Engine {
     }
     select(item.id)
     // Drag on the plane through the point that was grabbed, so the item stays under the pointer.
+    // For things that can stand on a table, `height` is measured from their own foot.
+    const { items } = useStore.getState(), foot = canStand(item) ? baseHeight(item, items, room) : 0
     const grabbed = this.ray.intersectObject(this.nodes.get(item.id)!.group, true)[0].point
     this.drag = item.wall
       ? { id: item.id, dx: item.x - grabbed.x, dz: item.z - grabbed.z, dy: item.y - grabbed.y, height: 0, saved: false }
-      : { id: item.id, dx: item.x - grabbed.x, dz: item.z - grabbed.z, dy: 0, height: grabbed.y, saved: false }
+      : { id: item.id, dx: item.x - grabbed.x, dz: item.z - grabbed.z, dy: 0, height: grabbed.y - foot, saved: false, floor: hostOf(item, items) ? undefined : item.variant }
   }
 
   private moveTo(e: PointerEvent) {
@@ -500,8 +502,17 @@ export class Engine {
       const on = this.wallAt(s.room, wallShown(item.wall, s.room.azimuth) ? undefined : item.wall), { axis } = WALLS[item.wall]
       if (on) patch = { wall: on.wall, x: snap(on.point.x + (axis === 'x' ? drag.dx : 0)), z: snap(on.point.z + (axis === 'z' ? drag.dz : 0)), y: snap(on.point.y + drag.dy) }
     } else {
-      const p = this.onPlane(new THREE.Vector3(0, 1, 0), -drag.height)
-      if (p) patch = { x: snap(p.x + drag.dx), z: snap(p.z + drag.dz) }
+      const over = (height: number) => {
+        const p = this.onPlane(new THREE.Vector3(0, 1, 0), -drag.height - height)
+        return p && { x: snap(p.x + drag.dx), z: snap(p.z + drag.dz) }
+      }
+      // A table top under the pointer comes before the floor behind it.
+      const tops = canStand(item) ? s.items.filter((i) => i.id !== item.id && surfaceOf(i)).sort((a, b) => surfaceOf(b) - surfaceOf(a)) : []
+      for (const table of tops) {
+        const at = over(surfaceOf(table))
+        if (at && hostOf({ ...item, ...at }, [table])) { patch = at; break }
+      }
+      patch ??= over(0) ?? undefined
     }
     if (!patch) return
     if (!drag.saved) {
@@ -510,6 +521,11 @@ export class Engine {
     }
     this.renderer.domElement.style.cursor = 'grabbing'
     s.move(item.id, patch)
+    // A plant takes the size that suits where it stands, unless someone gave it a size of its own.
+    if (item.type === 'plant' && !item.size) {
+      const { items } = useStore.getState(), on = !!hostOf(items.find((i) => i.id === item.id)!, items)
+      if (on !== !!hostOf(item, s.items)) s.setVariant(item.id, on ? 'small' : (drag.floor ?? 'tall'), false)
+    }
   }
 
   private up() {

@@ -18,9 +18,9 @@ A drag-and-drop room builder that turns into a live Home Assistant dashboard<br>
 
 <div align="center">
 
-<a href="docs/demo.mp4"><img src="docs/demo.webp" width="100%" alt="Demo: an empty room is furnished by dragging, with a sofa for four and a coffee table resized to fit, turned all the way around while the walls in the way fade, then switched to night and added to Home Assistant with one button, where tapping the lamps lights the room and turning up the thermostat makes the radiator glow and the windows change from a clear night to rain, snow and a storm"></a>
+<a href="docs/demo.mp4"><img src="docs/demo.webp" width="100%" alt="Demo: an empty room is furnished by dragging, with a sofa for four and a coffee table resized to fit, turned all the way around while the walls in the way fade; a second room becomes a workspace with a computer desk, workbench, pegboard and cube shelf; then the living room is switched to night and added to Home Assistant with one button, where tapping the lamps lights the room and turning up the thermostat makes the radiator glow and the windows change from a clear night to rain, snow and a storm"></a>
 
-<sub>From an empty room to a live Home Assistant dashboard in about a minute.</sub>
+<sub>From an empty room to a live Home Assistant dashboard in 76 seconds.</sub>
 
 <a href="docs/demo.mp4"><b>Open the full-quality video</b></a>
 
@@ -45,8 +45,10 @@ A drag-and-drop room builder that turns into a live Home Assistant dashboard<br>
 
 Or begin with an empty room and make it yours:
 
-- **Furnish it.** Drag in 22 items, from sofas and beds to lamps, radiators and windows. Turn, recolour and duplicate them.
+- **Furnish it.** Drag in 26 items, from sofas and beds to lamps, radiators and windows. Turn, recolour and duplicate them.
 - **Make it fit.** Pull the round handles to resize a piece, or type its width, depth and height in centimetres to match your real furniture. Sofas come for two, three or four people.
+- **Build a workspace.** Pair a desk and its computer with an engineer's workbench, a pegboard and a cube shelf. The pegboard and shelf come in the same sizes as IKEA SKÅDIS and KALLAX.
+- **Decorate the tables.** Drag a lamp or plant onto any table or cube shelf, including the plain empty one, and it stands on top. Move the table and everything on it comes along.
 - **See every side.** Turn the room all the way around. Walls in the way step aside, so you can furnish all four.
 - **Set the scene.** Change the size, wall colour, floor and viewing angle, and choose day, dusk or night.
 - **Light it.** Switch every lamp on and off as you design, and pick its light colour.
@@ -195,3 +197,5 @@ npm run build     # static site in dist/
 ## License
 
 [MIT](LICENSE) © 2026 Siddhesh Salunkhe
+
+<sub>IKEA, KALLAX and SKÅDIS are trademarks of Inter IKEA Systems B.V. Room Designer isn't connected to or endorsed by IKEA. The names only show which sizes match.</sub>

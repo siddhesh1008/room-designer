@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { CATALOG, clampItem, LIMITS, makeItem, resizeItem, sizeLimits, standardSize, WALL_NAMES, wrapAngle, type Design, type FloorKind, type Item, type ItemType, type Mood, type Room, type Seats, type Size } from './model'
+import { CATALOG, clampItem, LIMITS, makeItem, resizeItem, sizeLimits, standardSize, WALL_NAMES, wrapAngle, type Design, type FloorKind, type Item, type ItemType, type Mood, type Room, type Seats, type Size, VARIANTS } from './model'
 import { isWeather, SKY_NAMES } from './weather'
 
 const KEY = 'room-designer-presets-v1'
@@ -48,6 +48,7 @@ function readItem(v: unknown, room: Room): Item | undefined {
   if (def.emits) item.glow = colour(v.glow, base.glow!)
   if (def.mount === 'wall') item.wall = oneOf(v.wall, WALL_NAMES, 'back')
   if (type === 'sofa' && [2, 3, 4].includes(v.seats as number)) item.seats = v.seats as Seats
+  if (typeof v.variant === 'string' && Object.hasOwn(VARIANTS[type]?.options ?? {}, v.variant)) item.variant = v.variant
   if (Array.isArray(v.size) && v.size.length === 3) {
     const size = standardSize(item).map((n, axis) => num((v.size as unknown[])[axis], n, 0.001)) as Size
     const sized = { ...item, size }, { min, max } = sizeLimits(sized, room)
