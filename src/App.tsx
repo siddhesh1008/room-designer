@@ -1,5 +1,6 @@
 import { mdiRotateLeft, mdiRotateRight } from '@mdi/js'
 import { useEffect, useRef, useState } from 'react'
+import { AuraDialog } from './AuraDialog'
 import { ExportDialog } from './ExportDialog'
 import { isEntityId, parseEntities } from './export/yaml'
 import { HaDialog } from './HaDialog'
@@ -191,6 +192,7 @@ export function App() {
   const [exporting, setExporting] = useState(false)
   const [adding, setAdding] = useState(isReturning)
   const [saving, setSaving] = useState(false)
+  const [sending, setSending] = useState(false)
   const presets = usePresets((s) => s.presets)
   const { room, items, selected, past, future, add, load, undo, redo, setRoom, setLights, patch, checkpoint } = useStore()
   const item = items.find((i) => i.id === selected)
@@ -272,6 +274,7 @@ export function App() {
         <button disabled={!past.length} onClick={undo}>Undo</button>
         <button disabled={!future.length} onClick={redo}>Redo</button>
         <button disabled={!engine} onClick={() => setExporting(true)}>Copy YAML</button>
+        <button onClick={() => setSending(true)}>Add to Aura</button>
         <button className="primary" disabled={!engine} onClick={() => setAdding(true)}>Add to Home Assistant</button>
       </header>
 
@@ -317,6 +320,7 @@ export function App() {
       <aside aria-label="Settings">{item ? <ItemPanel key={item.id} item={item} engine={engine} /> : <RoomPanel />}</aside>
       {exporting && engine && <ExportDialog engine={engine} onClose={() => setExporting(false)} />}
       {saving && <PresetsDialog onClose={() => setSaving(false)} />}
+      {sending && <AuraDialog onClose={() => setSending(false)} />}
       {adding && engine && <HaDialog engine={engine} onClose={() => setAdding(false)} />}
     </div>
   )

@@ -77,8 +77,8 @@ export function parseFile(text: string): { presets: Preset[]; skipped: number } 
   return { presets: read.map((r) => r.preset), skipped: read.reduce((n, r) => n + r.skipped, 0) }
 }
 
-export const toFile = (presets: Preset[]) =>
-  JSON.stringify({ app: 'room-designer', version: 1, presets: presets.map(({ name, room, items }) => ({ name, room, items })) }, null, 2)
+export const toFile = (presets: Preset[], indent = 2) =>
+  JSON.stringify({ app: 'room-designer', version: 1, presets: presets.map(({ name, room, items }) => ({ name, room, items })) }, null, indent)
 
 // --- saved presets -------------------------------------------------------------
 

@@ -27,18 +27,18 @@ let auth: Auth | undefined
 let connection: Connection | undefined
 
 /** Turns what people type ("homeassistant.local") into the address of the server. */
-export function normalizeUrl(input: string): string {
+export function normalizeUrl(input: string, app = 'Home Assistant', example = 'homeassistant.local:8123', port = '8123'): string {
   const text = input.trim()
-  if (!text) throw new Error('Enter the address you use to open Home Assistant.')
+  if (!text) throw new Error(`Enter the address you use to open ${app}.`)
   const typedScheme = /^https?:\/\//i.test(text)
   if (!typedScheme && text.includes('://')) throw new Error('Start the address with http:// or https://.')
   let url: URL
-  try { url = new URL(typedScheme ? text : `http://${text}`) } catch { throw new Error('That address doesn’t look right. Try something like http://homeassistant.local:8123.') }
+  try { url = new URL(typedScheme ? text : `http://${text}`) } catch { throw new Error(`That address doesn’t look right. Try something like http://${example}.`) }
   if (url.username || url.password) throw new Error('Leave your username and password out of the address. You sign in on the next page.')
   if (!typedScheme) {
     const isLocal = !url.hostname.includes('.') || url.hostname.endsWith('.local') || /^[\d.]+$/.test(url.hostname) || url.hostname.startsWith('[')
     if (!isLocal) url.protocol = 'https:'
-    else if (!url.port) url.port = '8123'
+    else if (!url.port) url.port = port
   }
   return url.origin
 }

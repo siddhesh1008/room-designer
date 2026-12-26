@@ -122,6 +122,17 @@ To fill the screen instead, choose **Whole dashboard** before copying, and paste
 
 <br>
 
+## Add it to Aura
+
+[Aura](https://github.com/siddhesh1008/aura) shows all your rooms together as a live 3D dashboard.
+
+1. Choose **Add to Aura** and enter the address you use to open it, such as `http://localhost:8099`.
+2. Aura opens in a new tab with your room. Choose **Add room**.
+
+Changed the room later? Do the same again and choose **Update room**.
+
+<br>
+
 ## How it works
 
 Each light gets its own picture, containing only the glow it adds. Home Assistant's built-in [picture elements card](https://www.home-assistant.io/dashboards/picture-elements/) stacks the glows of the lights that are on.
@@ -183,6 +194,7 @@ Built with React, Three.js and TypeScript. All the furniture is drawn in code, s
 | `src/scene/engine.ts` | 3D view, dragging and picture export |
 | `src/export/yaml.ts` | Dashboard output and entity parsing |
 | `src/ha/client.ts` | Home Assistant sign-in and dashboard setup |
+| `src/aura.ts` | Link that sends a room to Aura |
 | `src/ha/match.ts` | Entity suggestions |
 
 ```bash
