@@ -100,6 +100,38 @@ const BUILD: Record<ItemType, Builder> = {
     for (const s of [-1, 1]) k.cyl(0.015, 0.017, 0.3, mat(WOOD), s * 0.17, 0.48, -0.2)
     k.box(0.46, 0.22, 0.045, m, 0, 0.64, -0.21, 0.02)
   },
+  gamingChair(k, c) {
+    const black = mat('#23252b', 0.75), accent = mat(c, 0.7), metal = mat('#30333a', 0.4, 0.5)
+    // Five-star base on castors.
+    for (let n = 0; n < 5; n++) {
+      const a = (n * Math.PI * 2) / 5 + 0.3, arm = k.box(0.045, 0.035, 0.28, metal, Math.sin(a) * 0.15, 0.07, Math.cos(a) * 0.15, 0.012)
+      arm.rotation.y = a
+      const wheel = k.cyl(0.03, 0.03, 0.045, black, Math.sin(a) * 0.285, 0.008, Math.cos(a) * 0.285); wheel.rotation.set(0, a, Math.PI / 2)
+    }
+    k.cyl(0.05, 0.06, 0.06, metal, 0, 0.075, 0); k.cyl(0.025, 0.025, 0.24, mat('#b9bec5', 0.3, 0.7), 0, 0.12, 0); k.cyl(0.04, 0.04, 0.12, metal, 0, 0.13, 0)
+    k.box(0.26, 0.035, 0.28, metal, 0, 0.35, 0, 0.01)
+    // Bucket seat.
+    k.box(0.44, 0.11, 0.5, black, 0, 0.38, 0.02, 0.045)
+    k.box(0.17, 0.014, 0.42, accent, 0, 0.483, 0.03, 0.006)
+    for (const s of [-1, 1]) k.box(0.1, 0.13, 0.48, accent, s * 0.225, 0.395, 0.01, 0.045).rotation.z = s * -0.18
+    // Tall back, leaning slightly.
+    const back = new THREE.Group(); back.position.set(0, 0.45, -0.19); back.rotation.x = -0.13
+    const lean = new Kit(); lean.group = back
+    lean.box(0.4, 0.82, 0.09, black, 0, 0, 0, 0.045)
+    for (const s of [-1, 1]) {
+      lean.box(0.09, 0.36, 0.13, accent, s * 0.205, 0.05, 0.025, 0.045).rotation.y = s * -0.3
+      lean.box(0.1, 0.24, 0.12, accent, s * 0.225, 0.41, 0.02, 0.05).rotation.y = s * -0.3
+      lean.box(0.075, 0.03, 0.012, metal, s * 0.09, 0.625, 0.045, 0.012)
+      lean.box(0.035, 0.6, 0.012, accent, s * 0.115, 0.02, 0.043, 0.005)
+    }
+    lean.box(0.27, 0.12, 0.08, accent, 0, 0.69, 0.045, 0.04)
+    lean.box(0.3, 0.16, 0.08, accent, 0, 0.09, 0.07, 0.04)
+    k.group.add(back)
+    for (const s of [-1, 1]) {
+      k.box(0.035, 0.24, 0.05, metal, s * 0.29, 0.4, -0.01, 0.01)
+      k.box(0.075, 0.03, 0.27, black, s * 0.29, 0.635, 0.02, 0.014)
+    }
+  },
   coffeeTable(k, c) {
     const m = mat(c, 0.55)
     k.box(1.1, 0.05, 0.6, m, 0, 0.35, 0, 0.024)
@@ -291,6 +323,55 @@ const BUILD: Record<ItemType, Builder> = {
       k.box(0.63, 1.92, 0.025, front, s * 0.32, 0.1, 0.28, 0.01)
       k.box(0.016, 0.26, 0.02, mat(BRASS, 0.35, 0.7), s * 0.045, 0.95, 0.3, 0.007)
     }
+  },
+  /** An enclosed printer with a glass front, and four spools in a box on top. */
+  printer(k, c, glow, _stretch, item) {
+    const W = 0.392, H = 0.478, D = 0.406, shell = mat(c, 0.45, 0.35), dark = mat('#1b1c20', 0.5), metal = mat('#c3c8cd', 0.3, 0.7)
+    const clear = (color: string, opacity: number) => { const m = mat(color, 0.12); m.transparent = true; m.opacity = opacity; m.depthWrite = false; return m }
+    const pane = (mesh: THREE.Mesh) => { mesh.castShadow = false; return mesh }
+    for (const s of [-1, 1]) for (const z of [-1, 1]) k.cyl(0.018, 0.018, 0.01, dark, s * 0.16, 0, z * 0.165)
+    k.box(W, 0.05, D, shell, 0, 0.008, 0, 0.014)
+    k.box(W, 0.075, D, shell, 0, H - 0.075, 0, 0.014)
+    for (const s of [-1, 1]) {
+      k.box(0.03, H - 0.03, D, shell, s * (W / 2 - 0.015), 0.012, 0, 0.012)
+      k.box(0.004, 0.115, 0.27, mat('#121317', 0.15), s * (W / 2 + 0.0005), 0.285, 0.0, 0.002)
+    }
+    k.box(W, H - 0.03, 0.025, shell, 0, 0.012, 0.0125 - D / 2, 0.01)
+    // The chamber light shines on the inside.
+    glow.color.set('#4a4e56'); glow.roughness = 0.7
+    pane(k.box(W - 0.062, 0.34, 0.006, glow, 0, 0.06, -0.172, 0.001))
+    k.box(W - 0.06, 0.004, D - 0.05, dark, 0, 0.059, 0, 0.001)
+    // Rails, print head and bed.
+    for (const y of [0.345, 0.372]) { const rod = k.cyl(0.005, 0.005, W - 0.062, metal, 0, y - (W - 0.062) / 2, 0.03); rod.rotation.z = Math.PI / 2 }
+    k.box(0.07, 0.095, 0.06, mat('#8b9097', 0.45, 0.2), 0.045, 0.305, 0.055, 0.01)
+    const fan = k.cyl(0.024, 0.024, 0.006, dark, 0.045, 0.354, 0.087); fan.rotation.x = Math.PI / 2
+    k.cyl(0.007, 0.003, 0.02, mat(BRASS, 0.35, 0.7), 0.045, 0.286, 0.055)
+    k.box(0.27, 0.012, 0.27, dark, 0, 0.165, 0.02, 0.004)
+    k.box(0.257, 0.004, 0.257, mat('#a8874c', 0.7), 0, 0.177, 0.02, 0.002)
+    // Halfway through a vase, printed in two colours.
+    for (let n = 0; n < 9; n++) k.cyl(0.036 + Math.sin(n * 0.55 + 0.55) * 0.016, 0.036 + Math.sin(n * 0.55) * 0.016, 0.0105, mat(n % 4 < 2 ? '#e07a3a' : '#3f8f8a', 0.5), 0.0, 0.181 + n * 0.0104, 0.05)
+    // Glass door with its handle, and the tilted touchscreen.
+    pane(k.box(W - 0.05, 0.335, 0.006, clear('#20242c', 0.34), 0, 0.064, D / 2 - 0.004, 0.002))
+    for (const s of [-1, 1]) k.box(0.01, 0.335, 0.008, dark, s * (W / 2 - 0.032), 0.064, D / 2 - 0.004, 0.002)
+    k.box(0.036, 0.012, 0.012, metal, 0.135, 0.095, D / 2 + 0.003, 0.004)
+    const screen = k.box(0.125, 0.078, 0.012, dark, -0.115, H - 0.062, D / 2 + 0.012, 0.006); screen.rotation.x = -0.3
+    const picture = pane(k.box(0.113, 0.064, 0.002, lit('#23507a', 0.6), -0.115, H - 0.053, D / 2 + 0.0195, 0.001)); picture.rotation.x = -0.3
+    const bar = pane(k.box(0.06, 0.007, 0.002, lit('#58d08a', 0.9), -0.13, H - 0.04, D / 2 + 0.0262, 0.001)); bar.rotation.x = -0.3
+    if (variantOf(item) === 'ams') {
+      const Y = H, R = 0.1
+      k.box(0.372, 0.108, 0.28, mat('#2a2c31', 0.35), 0, Y, -0.03, 0.012)
+      k.box(0.34, 0.07, 0.003, mat('#141519', 0.15), 0, Y + 0.018, 0.111, 0.001)
+      for (const [n, tone] of ['#2f3238', '#3d5f9e', '#6fae5c', '#c5452f'].entries()) {
+        const x = -0.1275 + n * 0.085
+        const wound = k.cyl(R - 0.014, R - 0.014, 0.05, mat(tone, 0.75), x, Y + 0.108 - 0.025, -0.03); wound.rotation.z = Math.PI / 2
+        for (const s of [-1, 1]) { const rim = k.cyl(R, R, 0.005, mat('#9da2a9', 0.5), x + s * 0.029, Y + 0.108 - 0.0025, -0.03); rim.rotation.z = Math.PI / 2 }
+        k.box(0.03, 0.03, 0.012, mat('#d98a3d', 0.4), x, Y + 0.045, 0.112, 0.006)
+      }
+      const hood = clear('#dfe6ee', 0.26); hood.side = THREE.DoubleSide
+      const arch = pane(k.add(new THREE.CylinderGeometry(0.117, 0.117, 0.36, 40, 1, true, 0, Math.PI), hood, 0, Y + 0.108, -0.03)); arch.rotation.z = Math.PI / 2
+      for (const s of [-1, 1]) { const end = pane(k.add(new THREE.CircleGeometry(0.117, 40, 0, Math.PI), hood, s * 0.18, Y + 0.108, -0.03)); end.rotation.y = Math.PI / 2 }
+    }
+    return { at: [0, 0.3, 0.27], power: 0.5 }
   },
   tv(k, c, glow) {
     const m = mat(c, 0.6)

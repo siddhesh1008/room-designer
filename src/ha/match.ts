@@ -12,6 +12,7 @@ const WORDS: Partial<Record<ItemType, string[]>> = {
   pendant: ['pendant', 'ceiling light', 'ceiling lights', 'ceiling lamp', 'ceiling', 'chandelier', 'main light'],
   wallLight: ['wall light', 'wall lights', 'wall lamp', 'sconce'],
   tv: ['tv', 'television'],
+  printer: ['chamber light', 'printer light'],
   radiator: ANY_NAME,
   sensor: ['temperature'],
   window: ['window'],

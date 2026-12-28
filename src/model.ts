@@ -7,7 +7,7 @@ export type Mood = 'day' | 'dusk' | 'night'
 export type FloorKind = 'oak' | 'walnut' | 'tile' | 'carpet'
 export type ItemType =
   | 'sofa' | 'armchair' | 'bed' | 'coffeeTable' | 'nightstand' | 'desk' | 'chair' | 'diningTable'
-  | 'table' | 'workbench' | 'bookshelf' | 'cubeShelf' | 'pegboard' | 'wardrobe' | 'tv' | 'rug' | 'plant'
+  | 'gamingChair' | 'printer' | 'table' | 'workbench' | 'bookshelf' | 'cubeShelf' | 'pegboard' | 'wardrobe' | 'tv' | 'rug' | 'plant'
   | 'window' | 'door' | 'picture' | 'radiator'
   | 'floorLamp' | 'tableLamp' | 'pendant' | 'wallLight' | 'sensor'
 
@@ -67,6 +67,8 @@ export interface Def {
   /** Small items can stand on top. `free` is a clear spot there, as x and z from the middle. */
   surface?: true
   free?: [number, number]
+  /** Where a new one goes if there is room, best first. Otherwise it goes on the floor. */
+  prefers?: ItemType[]
   /** May stand on a table as well as on the floor. */
   stands?: true
   /** Gives off light when its entity is on. */
@@ -91,6 +93,7 @@ export const CATALOG: Record<ItemType, Def> = {
   armchair: { name: 'Armchair', group: 'Seating & beds', mount: 'floor', size: [0.88, 0.82, 0.86], color: '#c46f4b', anchor: 0.6, domains: ANY },
   bed: { name: 'Bed', group: 'Seating & beds', mount: 'floor', size: [1.7, 1.05, 2.1], color: '#7d8fb3', anchor: 0.6, domains: ANY },
   chair: { name: 'Chair', group: 'Seating & beds', mount: 'floor', size: [0.48, 0.86, 0.5], color: '#d8a24a', anchor: 0.5, domains: ANY },
+  gamingChair: { name: 'Gaming chair', group: 'Seating & beds', mount: 'floor', size: [0.68, 1.3, 0.68], color: '#c5452f', anchor: 0.7, domains: ANY },
   coffeeTable: { name: 'Coffee table', group: 'Tables & storage', mount: 'floor', size: [1.1, 0.4, 0.6], color: '#a8754a', surface: true, anchor: 0.45, domains: ANY },
   nightstand: { name: 'Side table', group: 'Tables & storage', mount: 'floor', size: [0.48, 0.52, 0.42], color: '#b98656', surface: true, anchor: 0.4, domains: ANY },
   desk: { name: 'Desk', group: 'Tables & storage', mount: 'floor', size: [1.4, 0.74, 0.68], color: '#b98656', surface: true, free: [0.48, -0.05], anchor: 0.8, domains: ANY },
@@ -101,6 +104,7 @@ export const CATALOG: Record<ItemType, Def> = {
   cubeShelf: { name: 'Cube shelf', group: 'Tables & storage', mount: 'floor', size: [0.77, 1.47, 0.39], color: '#f1efe9', surface: true, anchor: 0.75, domains: ANY },
   pegboard: { name: 'Pegboard', group: 'Tables & storage', mount: 'wall', size: [0.56, 0.56, 0.1], color: '#f4f3ef', hang: 1.45, anchor: 0, domains: ANY },
   wardrobe: { name: 'Wardrobe', group: 'Tables & storage', mount: 'floor', size: [1.3, 2.05, 0.6], color: '#e3e1da', anchor: 1.1, domains: ANY },
+  printer: { name: '3D printer', group: 'Tables & storage', mount: 'top', prefers: ['workbench', 'table', 'desk'], size: [0.392, 0.704, 0.406], color: '#7d8187', emits: true, icon: 'mdi:printer-3d-nozzle', anchor: 0.26, domains: ['light', 'switch', 'sensor'] },
   tv: { name: 'TV unit', group: 'Tables & storage', mount: 'floor', size: [1.7, 1.25, 0.42], color: '#8b5e3c', emits: true, icon: 'mdi:television', anchor: 0.85, domains: ['media_player', 'switch'] },
   rug: { name: 'Rug', group: 'Decor', mount: 'floor', size: [2.4, 0.02, 1.6], color: '#d9c7a8', anchor: 0.02, domains: ANY },
   plant: { name: 'Plant', group: 'Decor', mount: 'floor', size: [0.55, 1.25, 0.55], color: '#4d7f4f', stands: true, anchor: 0.7, domains: ANY },
@@ -124,6 +128,10 @@ export const VARIANTS: Partial<Record<ItemType, { label: string; hint?: string; 
   pegboard: {
     standard: '56', label: 'Board width', hint: 'The same sizes as IKEA SKÅDIS.',
     options: { '56': { name: '56 cm', size: [0.56, 0.56, 0.1] }, '36': { name: '36 cm', size: [0.36, 0.56, 0.1] }, '76': { name: '76 cm', size: [0.76, 0.56, 0.1] } },
+  },
+  printer: {
+    standard: 'ams', label: 'Printer', hint: 'Modelled on the Bambu Lab X2D, at its real size.',
+    options: { ams: { name: 'With AMS', size: [0.392, 0.704, 0.406] }, solo: { name: 'Without', size: [0.392, 0.478, 0.406] } },
   },
   plant: {
     standard: 'tall', label: 'Plant', hint: 'Drag it onto a table and it becomes a small pot plant.',
@@ -275,7 +283,7 @@ export function moveItem(items: Item[], id: string, patch: Partial<Item>, room: 
     if (i.id === id) return next
     if (hostOf(i, items)?.id !== id) return i
     const dx = i.x - old.x, dz = i.z - old.z
-    return clampItem({ ...i, x: next.x + dx * c + dz * s, z: next.z - dx * s + dz * c }, room)
+    return clampItem({ ...i, rot: i.rot + turn, x: next.x + dx * c + dz * s, z: next.z - dx * s + dz * c }, room)
   })
 }
 
@@ -378,10 +386,11 @@ export function findSpot(item: Item, items: Item[], room: Room): Item {
   }
   if (def.mount === 'top') {
     // Lowest first, so a lamp goes on a table before the top of a shelf.
-    const host = items.filter((h) => surfaceOf(h) && !items.some((i) => hostOf(i, items)?.id === h.id)).sort((a, b) => surfaceOf(a) - surfaceOf(b))[0]
+    const { prefers } = def, rank = (h: Item) => (prefers ? prefers.indexOf(h.type) : surfaceOf(h))
+    const host = items.filter((h) => surfaceOf(h) && rank(h) >= 0 && !items.some((i) => hostOf(i, items)?.id === h.id)).sort((a, b) => rank(a) - rank(b))[0]
     if (host) {
       const [w, , d] = stretchOf(host), [fx, fz] = CATALOG[host.type].free ?? [0, 0], c = Math.cos(host.rot), s = Math.sin(host.rot)
-      return clampItem({ ...item, x: host.x + fx * w * c + fz * d * s, z: host.z - fx * w * s + fz * d * c }, room)
+      return clampItem({ ...item, rot: host.rot, x: host.x + fx * w * c + fz * d * s, z: host.z - fx * w * s + fz * d * c }, room)
     }
   }
   if (def.mount === 'ceiling' || item.type === 'rug') return clampItem(item, room)

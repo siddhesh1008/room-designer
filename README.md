@@ -45,10 +45,11 @@ A drag-and-drop room builder that turns into a live Home Assistant dashboard<br>
 
 Or begin with an empty room and make it yours:
 
-- **Furnish it.** Drag in 26 items, from sofas and beds to lamps, radiators and windows. Turn, recolour and duplicate them.
+- **Furnish it.** Drag in 28 items, from sofas and beds to lamps, radiators and windows. Turn, recolour and duplicate them.
 - **Make it fit.** Pull the round handles to resize a piece, or type its width, depth and height in centimetres to match your real furniture. Sofas come for two, three or four people.
 - **Build a workspace.** Pair a desk and its computer with an engineer's workbench, a pegboard and a cube shelf. The pegboard and shelf come in the same sizes as IKEA SKÅDIS and KALLAX.
-- **Decorate the tables.** Drag a lamp or plant onto any table or cube shelf, including the plain empty one, and it stands on top. Move the table and everything on it comes along.
+- **Add your hobbies.** Roll in a gaming chair, or set up a 3D printer modelled on the Bambu Lab X2D at its real size, with or without its AMS. Connect the printer's light to switch it, or its progress sensor to show how far a print is.
+- **Decorate the tables.** Drag a lamp, plant or 3D printer onto any table or cube shelf, including the plain empty one, and it stands on top. Move the table and everything on it comes along.
 - **See every side.** Turn the room all the way around. Walls in the way step aside, so you can furnish all four.
 - **Set the scene.** Change the size, wall colour, floor and viewing angle, and choose day, dusk or night.
 - **Light it.** Switch every lamp on and off as you design, and pick its light colour.
@@ -210,4 +211,4 @@ npm run build     # static site in dist/
 
 [MIT](LICENSE) © 2026 Siddhesh Salunkhe
 
-<sub>IKEA, KALLAX and SKÅDIS are trademarks of Inter IKEA Systems B.V. Room Designer isn't connected to or endorsed by IKEA. The names only show which sizes match.</sub>
+<sub>IKEA, KALLAX and SKÅDIS are trademarks of Inter IKEA Systems B.V., and Bambu Lab is a trademark of its owner. Room Designer isn't connected to or endorsed by either. The names only show what the sizes and shapes are based on.</sub>

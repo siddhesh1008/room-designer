@@ -2,7 +2,7 @@ import { mdiRotateLeft, mdiRotateRight } from '@mdi/js'
 import { useEffect, useRef, useState } from 'react'
 import { AuraDialog } from './AuraDialog'
 import { ExportDialog } from './ExportDialog'
-import { isEntityId, parseEntities } from './export/yaml'
+import { isEntityId, isReading, parseEntities } from './export/yaml'
 import { HaDialog } from './HaDialog'
 import { isReturning, useHa } from './ha/client'
 import { CATALOG, LIMITS, sizeLimits, sizeOf, standardSize, TEMPLATES, TYPES, WALLS, angleFor, wallShown, type FloorKind, type Item, type ItemType, type Mood, type Seats, type Size, type Wall, variantOf, VARIANTS } from './model'
@@ -159,7 +159,7 @@ function ItemPanel({ item, engine }: { item: Item; engine?: Engine }) {
         <input list="entities" spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder={`${def.domains[0]}.example`} value={item.entity} aria-invalid={!valid} onFocus={checkpoint} onChange={(e) => patch(item.id, { entity: e.target.value.trim().toLowerCase() })} />
         <datalist id="entities">{(matching.length ? matching : entities).map((e) => <option key={e} value={e} label={known.find((k) => k.id === e)?.name} />)}</datalist>
         <small className={valid ? '' : 'bad'}>
-          {valid ? (def.heat ? 'The radiator glows while it is heating. Tapping it opens the thermostat.' : def.emits ? 'The room lights up when this is on, and tapping it switches it.' : 'Optional. Shows its state on the card.') : 'Use the form light.sofa_lamp.'}
+          {valid ? (def.heat ? 'The radiator glows while it is heating. Tapping it opens the thermostat.' : def.emits && isReading(item.entity) ? 'Shows its value on the card.' : def.emits ? 'The room lights up when this is on, and tapping it switches it.' : 'Optional. Shows its state on the card.') : 'Use the form light.sofa_lamp.'}
         </small>
       </label>
       {def.emits && <label className="switch"><span>{def.heat ? 'Heating in the preview' : 'On in the preview'}</span><input type="checkbox" role="switch" checked={item.on} onChange={(e) => patch(item.id, { on: e.target.checked })} /></label>}
@@ -173,7 +173,7 @@ function ItemPanel({ item, engine }: { item: Item; engine?: Engine }) {
       {item.wall && <Segments label="Wall" options={WALL_OPTIONS} value={item.wall} onPick={hang} />}
       <SizeFields item={item} />
       {def.emits && !def.heat && <Swatches label="Light colour" colors={GLOWS} value={item.glow} onPick={(glow) => set({ glow })} />}
-      <Swatches label={def.emits && !def.heat ? 'Lamp colour' : 'Colour'} colors={COLORS.map((c) => [c, c])} value={item.color} onPick={(color) => set({ color })} />
+      <Swatches label={def.group === 'Lights' ? 'Lamp colour' : 'Colour'} colors={COLORS.map((c) => [c, c])} value={item.color} onPick={(color) => set({ color })} />
       <div className="actions">
         {!item.wall && <button onClick={() => { checkpoint(); move(item.id, { rot: item.rot - Math.PI / 4 }) }}>Turn <kbd>R</kbd></button>}
         <button onClick={() => duplicate(item.id)}>Duplicate <kbd>D</kbd></button>

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { surfaceOf, hostOf, canStand, baseHeight, CATALOG, sizeOf, standardSize, stretchOf, TYPES, WALL_NAMES, WALLS, wallShown, wrapAngle, type FloorKind, type Item, type ItemType, type Mood, type Room, type Size, type Wall } from '../model'
 import { useStore } from '../store'
-import { isEntityId, type Layer, type Marker, type Weather } from '../export/yaml'
+import { isEntityId, isReading, type Layer, type Marker, type Weather } from '../export/yaml'
 import { isWeather, SKIES, SKY_NAMES, type Sky } from '../weather'
 import { build, dispose, type Built } from './furniture'
 import { skyTexture } from './sky'
@@ -636,14 +636,16 @@ export class Engine {
       }
       const linked = (i: Item) => isEntityId(i.entity)
       // Lights without an entity can never change, so they are painted in as they look now.
-      const fixed = (i: Item) => !linked(i) && i.on
+      // The same goes for ones that only show a reading, such as a printer's progress.
+      const switched = (i: Item) => linked(i) && !isReading(i.entity)
+      const fixed = (i: Item) => !switched(i) && i.on
       const outside = isWeather(room.weather) ? room.weather! : ''
       // With live weather, the picture below it is only seen while the weather is unknown.
       this.glaze(outside ? undefined : room.sky)
       const dark = shoot(fixed)
       const base = encode(false)
       const layers: Layer[] = []
-      for (const entity of new Set(items.filter((i) => CATALOG[i.type].emits && linked(i)).map((i) => i.entity))) {
+      for (const entity of new Set(items.filter((i) => CATALOG[i.type].emits && switched(i)).map((i) => i.entity))) {
         await new Promise((r) => setTimeout(r))
         const lit = shoot((i) => fixed(i) || i.entity === entity)
         const a = dark.data, b = lit.data

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { baseHeight, CATALOG, clampItem, findSpot, hostOf, makeItem, moveItem, resizeItem, restyleItem, sizeOf, surfaceOf, TEMPLATES, VARIANTS, type ItemType } from './model'
+import { suggest } from './ha/match'
 import { parseFile, toFile } from './presets'
 
 const { room } = TEMPLATES['Living room']()
@@ -52,4 +53,23 @@ it('puts a new lamp on the lowest free table, clear of the monitor', () => {
   expect(hostOf(lamp, items)?.id).toBe(desk.id)
   expect(Math.hypot(lamp.x - desk.x, lamp.z - desk.z)).toBeGreaterThan(0.45)
   expect(surfaceOf(shelf)).toBeCloseTo(1.47)
+})
+
+describe('3D printer', () => {
+  it('goes on a workbench first, faces the same way, and turns with it', () => {
+    const items = [makeItem('nightstand', { x: 2 }), makeItem('table', { x: 1.5 }), makeItem('workbench', { x: -1, rot: Math.PI / 2 })]
+    const printer = findSpot(makeItem('printer'), items, room)
+    expect(hostOf(printer, items)?.type).toBe('workbench'); expect(printer.rot).toBeCloseTo(Math.PI / 2)
+    const all = moveItem([...items, printer], items[2].id, { rot: Math.PI }, room)
+    expect(all[3].rot).toBeCloseTo(Math.PI); expect(hostOf(all[3], all)?.type).toBe('workbench')
+  })
+  it('stays on the floor when there is only a side table', () => {
+    const items = [makeItem('nightstand')]
+    expect(hostOf(findSpot(makeItem('printer'), items, room), items)).toBeUndefined()
+  })
+  it('is matched to its own light, never to a room lamp', () => {
+    const printer = makeItem('printer'), pick = (...ids: string[]) => suggest([printer], ids.map((id) => ({ id, name: id })), 'Den').get(printer.id)
+    expect(pick('light.x2d_chamber_light', 'light.den_ceiling')).toBe('light.x2d_chamber_light')
+    expect(pick('light.den_ceiling')).toBeUndefined()
+  })
 })
