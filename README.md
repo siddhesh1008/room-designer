@@ -126,7 +126,7 @@ To fill the screen instead, choose **Whole dashboard** before copying, and paste
 
 [Aura](https://github.com/siddhesh1008/aura) shows all your rooms together as a live 3D dashboard.
 
-1. Choose **Add to Aura** and enter the address you use to open it, such as `http://localhost:8099`.
+1. Choose **Add to Aura** and enter the address you use to open it, such as `http://localhost:8099`. If you came here from Aura, it's already filled in.
 2. Aura opens in a new tab with your room. Choose **Add room**.
 
 Changed the room later? Do the same again and choose **Update room**.

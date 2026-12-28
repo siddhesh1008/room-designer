@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { auraLink } from './aura'
+import { auraLink, handedOver } from './aura'
 import { TEMPLATES } from './model'
 import { parseFile } from './presets'
 
@@ -21,4 +21,8 @@ it('accepts the addresses people type, and explains the ones it can’t use', ()
   expect(to('aura.example.com')).toBe('https://aura.example.com')
   expect(() => to('')).toThrow('open Aura')
   expect(() => to('javascript://x')).toThrow('http://')
+})
+it('takes the address Aura hands over, and ignores anything odd', () => {
+  expect(handedOver(`#aura=${encodeURIComponent('http://localhost:5184')}`)).toBe('http://localhost:5184')
+  for (const odd of ['', '#', '#aura=', '#aura=javascript%3A%2F%2Fx', '#aura=http%3A%2F%2Fme%3Apw%40x', '#other=1']) expect(handedOver(odd)).toBe('')
 })

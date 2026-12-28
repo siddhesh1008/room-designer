@@ -133,4 +133,10 @@ dialog::backdrop { background: #10131ab0; }
 .presets b { font-weight: 600; }
 .import { display: grid; justify-items: start; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
 .button { border-radius: 8px; padding: 7px 12px; text-decoration: none; }
+/* The room needs its width and scrolls sideways, but the buttons above it always stay in view. */
+@media (max-width: 899px) {
+  .app { min-width: 0; overflow-x: auto; grid-template: auto minmax(0, 1fr) / 236px minmax(376px, 1fr) 288px; }
+  .bar { position: sticky; left: 0; z-index: 2; width: 100vw; flex-wrap: wrap; padding: 10px 14px; }
+  .title { flex-basis: 160px; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
