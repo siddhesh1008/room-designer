@@ -22,7 +22,7 @@ export function WeatherField() {
       <legend>Weather in the windows</legend>
       {!asking ? (
         <div className="town">
-          <span><b>{town}</b><small className={error ? 'bad' : ''}>{error || (now && sky ? `${Math.round(now.temperature)}°, ${SKIES[sky].name.toLowerCase()} right now` : 'Getting the weather.')}</small></span>
+          <span><b>{town}</b><small className={error ? 'bad' : ''}>{error || (now && sky ? `${Math.round(now.temperature)} °C, ${SKIES[sky].name.toLowerCase()} right now` : 'Getting the weather.')}</small></span>
           <button className="quiet" onClick={() => setChanging(true)} aria-label={`Change the town, now ${place!.name}`}>Change</button>
         </div>
       ) : (

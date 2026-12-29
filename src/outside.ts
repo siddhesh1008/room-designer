@@ -8,10 +8,11 @@ export interface Day { date: string; condition: string; high: number | null; low
 export interface Outside {
   /** In Home Assistant's words, such as "rainy". */
   condition: string
+  /** In °C. */
   temperature: number
   humidity: number | null
+  /** In km/h. */
   wind: number | null
-  windUnit: string
   days: Day[]
   /** Sunrise and sunset of each day, in milliseconds. */
   sun: [number, number][]
@@ -70,18 +71,15 @@ export function readOutside(raw: Loose): Outside {
   const moment = (v: unknown) => Date.parse(`${v}Z`) - offset, dates = list(daily.time).filter((d) => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d))
   return {
     condition: conditionOf(now.weather_code), temperature,
-    humidity: num(now.relative_humidity_2m), wind: num(now.wind_speed_10m), windUnit: String(raw.current_units?.wind_speed_10m ?? 'km/h').replace('mp/h', 'mph'),
+    humidity: num(now.relative_humidity_2m), wind: num(now.wind_speed_10m),
     days: dates.map((d, n) => ({ date: `${d}T00:00`, condition: conditionOf(daily.weather_code?.[n]), high: num(daily.temperature_2m_max?.[n]), low: num(daily.temperature_2m_min?.[n]) })),
     // Near the poles the sun may not rise or set at all.
     sun: dates.map((_, n): [number, number] => [moment(daily.sunrise?.[n]), moment(daily.sunset?.[n])]).filter(([up, down]) => up < down),
   }
 }
 
-export const fetchOutside = async ({ lat, lon }: Place, fahrenheit = false) => readOutside(await ask(`https://api.open-meteo.com/v1/forecast?${new URLSearchParams({
+export const fetchOutside = async ({ lat, lon }: Place) => readOutside(await ask(`https://api.open-meteo.com/v1/forecast?${new URLSearchParams({
   latitude: String(lat), longitude: String(lon), timezone: 'auto', forecast_days: '7',
   current: 'temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m', daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset',
-  ...(fahrenheit ? { temperature_unit: 'fahrenheit', wind_speed_unit: 'mph' } : {}),
+  temperature_unit: 'celsius', wind_speed_unit: 'kmh',
 })}`))
-
-/** Where people think in Fahrenheit. */
-export const usesFahrenheit = (locale: string) => /-(US|LR|BS|BZ|KY|PW)\b/i.test(locale)
