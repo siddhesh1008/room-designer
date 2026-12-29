@@ -41,14 +41,27 @@ async function ask(url: string): Promise<Loose> {
   try { return await res.json() as Loose } catch { throw new Error('The weather service gave an answer that can’t be read.') }
 }
 
-/** Towns with this name, biggest first. "Lisbon, Portugal" works too. */
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/**
+ * Towns with this name, biggest first. "Lisbon, Portugal", "Lisbon Portugal" and "1100 Lisbon" work too.
+ * The service only knows a name or a postcode, not both together, and has no postcode for many towns.
+ */
 export async function findPlaces(text: string, language = 'en'): Promise<Place[]> {
-  const [town, ...rest] = text.split(',').map((t) => t.trim()), wanted = rest.join(' ').toLowerCase()
-  if (town.length < 2) return []
-  const { results } = await ask(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name: town.slice(0, 80), count: '20', language: /^[a-z]{2}/.exec(language)?.[0] ?? 'en', format: 'json' })}`)
-  const found = list(results).flatMap((r: any) => readPlace({ name: [...new Set([r?.name, r?.admin1, r?.country].filter(Boolean))].join(', '), lat: r?.latitude, lon: r?.longitude }) ?? [])
-  const fit = found.filter((p) => p.name.toLowerCase().includes(wanted))
-  return (fit.length ? fit : found).filter((p, n, all) => all.findIndex((q) => q.name === p.name) === n).slice(0, 6)
+  const [head, ...tail] = text.slice(0, 80).split(',').map((t) => t.split(/\s+/).filter(Boolean))
+  const isCode = (word: string) => /\d/.test(word), all = [head, ...tail].flat(), code = all.filter(isCode).join(' ').toLowerCase()
+  let town = head.filter((w) => !isCode(w)), rest = tail.flat().filter((w) => !isCode(w))
+  if (!town.length) [town, rest] = rest.length ? [rest, []] : [all, []]
+  if (town.join(' ').length < 2) return []
+  const search = async (name: string) => list((await ask(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name, count: '20', language: /^[a-z]{2}/.exec(language)?.[0] ?? 'en', format: 'json' })}`)).results) as Loose[]
+  let results = await search(town.join(' '))
+  // The last words may be the region or country.
+  for (let tries = 0; !results.length && town.length > 1 && tries < 2; tries++) { rest = [town.at(-1)!, ...rest]; town = town.slice(0, -1); results = await search(town.join(' ')) }
+  /** A town with this postcode first, small towns with other postcodes last. Big cities have only a few of theirs listed, so those say nothing. */
+  const rank = (r: Loose) => { const codes = list(r?.postcodes).map((c) => String(c).toLowerCase()); return !code || codes.includes(code) ? 0 : codes.length && !(r.population > 50_000) ? 2 : 1 }
+  const found = results.toSorted((a, b) => rank(a) - rank(b)).flatMap((r) => readPlace({ name: [...new Set([r?.name, r?.admin1, r?.country].filter(Boolean))].join(', '), lat: r?.latitude, lon: r?.longitude }) ?? [])
+  const fit = found.filter((p) => rest.every((w) => plain(p.name).includes(plain(w))))
+  return (fit.length ? fit : found).filter((p, n, every) => every.findIndex((q) => q.name === p.name) === n).slice(0, 6)
 }
 
 export function readOutside(raw: Loose): Outside {
