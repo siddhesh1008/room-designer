@@ -55,7 +55,7 @@ Or begin with an empty room and make it yours:
 - **Light it.** Switch every lamp on and off as you design, and pick its light colour.
 - **Connect it.** Give a lamp its entity, such as `light.sofa_lamp`, and it becomes a button on your dashboard.
 - **Heat it.** Hang a radiator under the window and connect its thermostat, such as tado. It shows the room's temperature, glows while it's heating, and opens the thermostat when tapped.
-- **Look outside.** Connect your weather, such as `weather.forecast_home`, and the windows show sun, clouds, fog, rain, storms or snow as it happens, with the outside temperature.
+- **Look outside.** Choose your town, and the windows show the real sun, clouds, fog, rain, storms or snow while you design. No account needed.
 - **Keep it.** Save a room as a preset with its own name and open it again from **Start from…**. Download presets as files to back them up or share them, and import them in any browser.
 - **Try it first.** Click through the finished card before you copy anything.
 
@@ -63,7 +63,9 @@ Or begin with an empty room and make it yours:
 
 ## The weather outside your window
 
-Connect your weather entity, and the windows show what it's like outside right now.
+Choose your town under **Weather in the windows**, and they show what it's like outside right now. If you open Room Designer from Aura, your town comes along.
+
+A finished Home Assistant card uses your weather entity instead, such as `weather.forecast_home`, and also shows the outside temperature. Set it under **Weather on your Home Assistant card**.
 
 <table>
   <tr>
@@ -176,6 +178,7 @@ Ten lights have 1,024 on and off combinations, but need only ten glow pictures. 
 
 - The heating glow needs a recent version of Home Assistant. Older ones still show the temperature.
 - The dashboard shows the room from the side you're viewing when you export it. Things on the hidden walls are left out, and the app tells you which.
+- The weather comes from [Open-Meteo](https://open-meteo.com), which is free for personal use. Your browser sends it only what you search for and the town's position. The town is saved in your browser, not in your rooms or presets.
 - Weather shows as still pictures, and the room's own daylight stays as you designed it.
 - Lights show as on or off. Live brightness and colour changes don't appear in the picture.
 - Home Assistant won't save more than 4 MB at once. The export lowers its picture quality if it gets close.
@@ -195,6 +198,7 @@ Built with React, Three.js and TypeScript. All the furniture is drawn in code, s
 | `src/scene/engine.ts` | 3D view, dragging and picture export |
 | `src/export/yaml.ts` | Dashboard output and entity parsing |
 | `src/ha/client.ts` | Home Assistant sign-in and dashboard setup |
+| `src/live.ts`, `src/outside.ts` | Live weather for the windows |
 | `src/aura.ts` | Link that sends a room to Aura |
 | `src/ha/match.ts` | Entity suggestions |
 

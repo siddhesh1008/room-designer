@@ -79,6 +79,14 @@ textarea { resize: vertical; margin-top: 8px; }
 .size span { color: var(--muted); font-size: 13px; }
 .size input { width: 100%; background: var(--ground); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; font-variant-numeric: tabular-nums; }
 .size input[aria-invalid=true] { border-color: var(--red); }
+.town { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.town span { min-width: 0; }
+.town b, fieldset .town small { display: block; margin: 0; }
+.find { display: flex; gap: 8px; }
+.find input { flex: 1; min-width: 0; }
+.towns { list-style: none; margin: 0; padding: 0; }
+.towns button { width: 100%; background: none; text-align: left; white-space: normal; }
+.field > small:empty { display: none; }
 fieldset small, .reset { display: inline-block; margin-top: 8px; }
 .reset { padding: 0; font-size: 13px; }
 .reset:hover:not(:disabled) { background: none; color: var(--text); }

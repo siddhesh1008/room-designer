@@ -4,6 +4,7 @@ import { useStore } from '../store'
 import { isEntityId, isReading, type Layer, type Marker, type Weather } from '../export/yaml'
 import { isWeather, SKIES, SKY_NAMES, type Sky } from '../weather'
 import { build, dispose, type Built } from './furniture'
+import { skyFor, useLive } from '../live'
 import { skyTexture } from './sky'
 
 const WALL = 0.12, SLAB = 0.14, GRID = 0.05
@@ -116,7 +117,7 @@ export class Engine {
       const item = this.hit(e)
       if (item && CATALOG[item.type].emits) useStore.getState().patch(item.id, { on: !item.on })
     })
-    this.cleanup.push(() => resize.disconnect(), useStore.subscribe(() => this.sync()))
+    this.cleanup.push(() => resize.disconnect(), useStore.subscribe(() => this.sync()), useLive.subscribe(() => this.sync()))
     this.resize()
     this.sync()
   }
@@ -155,7 +156,7 @@ export class Engine {
       node.group.rotation.y = spin
       node.group.scale.set(...stretch)
     }
-    this.glaze(room.sky)
+    this.glaze(room.sky ?? skyFor(useLive.getState().now?.condition, room.mood))
     this.applyLights((i) => i.on)
     const node = selected ? this.nodes.get(selected) : undefined
     this.outline.visible = !!node

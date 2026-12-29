@@ -50,9 +50,9 @@ export interface Room {
   /** Camera angles in degrees; the export uses the same view as the editor. */
   azimuth: number
   elevation: number
-  /** Home Assistant weather entity whose conditions show in the windows. */
+  /** Home Assistant weather entity whose conditions show in the windows of a finished card. */
   weather?: string
-  /** Weather in the preview. Without it, windows match the time of day. */
+  /** Weather to try out in the preview. Without it, windows show the live weather or match the time of day. */
   sky?: Sky
 }
 
