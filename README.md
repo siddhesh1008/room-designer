@@ -171,6 +171,10 @@ Ten lights have 1,024 on and off combinations, but need only ten glow pictures. 
 | Double-click a lamp | Switch it on or off |
 | Pull a round handle | Resize the selected item |
 | Drag the background | Change the viewing angle |
+| Scroll, pinch, or <kbd>+</kbd> and <kbd>−</kbd> | Zoom in and out |
+| Double-click anything else | Zoom in on it |
+| <kbd>Shift</kbd> and drag, right-drag, or two fingers | Move around while zoomed in |
+| <kbd>0</kbd> or <kbd>Home</kbd> | Back to the home view, showing the whole room |
 
 <br>
 
@@ -180,6 +184,7 @@ Ten lights have 1,024 on and off combinations, but need only ten glow pictures. 
 - The dashboard shows the room from the side you're viewing when you export it. Things on the hidden walls are left out, and the app tells you which.
 - The weather comes from [Open-Meteo](https://open-meteo.com), which is free for personal use. Your browser sends it only what you search for and the town's position. The town is saved in your browser, not in your rooms or presets.
 - Weather shows as still pictures, and the room's own daylight stays as you designed it.
+- Zooming only changes what you see while designing. Exported pictures always show the whole room.
 - Lights show as on or off. Live brightness and colour changes don't appear in the picture.
 - Home Assistant won't save more than 4 MB at once. The export lowers its picture quality if it gets close.
 - Your design and presets are saved in the browser you made them in. Preset files include the entity names you connected.
@@ -196,6 +201,7 @@ Built with React, Three.js and TypeScript. All the furniture is drawn in code, s
 | `src/model.ts` | Furniture catalogue, room rules and templates |
 | `src/scene/furniture.ts` | Furniture shapes |
 | `src/scene/engine.ts` | 3D view, dragging and picture export |
+| `src/scene/zoom.ts` | Zoom calculations, the same file as in Aura |
 | `src/export/yaml.ts` | Dashboard output and entity parsing |
 | `src/ha/client.ts` | Home Assistant sign-in and dashboard setup |
 | `src/live.ts`, `src/outside.ts` | Live weather for the windows |

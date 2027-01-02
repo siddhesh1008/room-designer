@@ -1,4 +1,4 @@
-import { mdiRotateLeft, mdiRotateRight } from '@mdi/js'
+import { mdiHome, mdiMinus, mdiPlus, mdiRotateLeft, mdiRotateRight } from '@mdi/js'
 import { useEffect, useRef, useState } from 'react'
 import { AuraDialog } from './AuraDialog'
 import { ExportDialog } from './ExportDialog'
@@ -8,7 +8,8 @@ import { isReturning, useHa } from './ha/client'
 import { CATALOG, LIMITS, sizeLimits, sizeOf, standardSize, TEMPLATES, TYPES, WALLS, angleFor, wallShown, type FloorKind, type Item, type ItemType, type Mood, type Seats, type Size, type Wall, variantOf, VARIANTS } from './model'
 import { usePresets } from './presets'
 import { PresetsDialog } from './PresetsDialog'
-import { Engine } from './scene/engine'
+import { Engine, HOME_VIEW } from './scene/engine'
+import { ZOOM_MAX } from './scene/zoom'
 import { useStore } from './store'
 import { isWeather } from './weather'
 import { WeatherField } from './WeatherField'
@@ -188,6 +189,7 @@ export function App() {
   const [engine, setEngine] = useState<Engine>()
   const [thumbs, setThumbs] = useState<Partial<Record<ItemType, string>>>({})
   const [failed, setFailed] = useState(false)
+  const [zoom, setZoom] = useState(1)
   const [exporting, setExporting] = useState(false)
   const [adding, setAdding] = useState(isReturning)
   const [saving, setSaving] = useState(false)
@@ -202,6 +204,7 @@ export function App() {
   useEffect(() => {
     let e: Engine
     try { e = new Engine(stage.current!) } catch { setFailed(true); return }
+    e.onZoom = setZoom
     setEngine(e)
     setThumbs(e.thumbnails())
     return () => e.destroy()
@@ -216,8 +219,15 @@ export function App() {
         if (k === 'z') { e.preventDefault(); e.shiftKey ? s.redo() : s.undo() }
         return
       }
+      if (k === '+' || k === '=') return engine?.zoomBy(1.5, undefined, true)
+      if (k === '-') return engine?.zoomBy(1 / 1.5, undefined, true)
+      if (k === '0' || k === 'home') return engine?.goHome()
       const it = s.items.find((i) => i.id === s.selected)
-      if (!it) return
+      if (!it) {
+        const way = { arrowleft: [1, 0], arrowright: [-1, 0], arrowup: [0, 1], arrowdown: [0, -1] }[k]
+        if (way && !(e.target as HTMLElement).closest?.('button, select, input, nav, aside')) { e.preventDefault(); engine?.pan(way[0] * 60, way[1] * 60) }
+        return
+      }
       const go = (dx: number, dy: number) => {
         e.preventDefault()
         if (!e.repeat) s.checkpoint()
@@ -243,7 +253,7 @@ export function App() {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [])
+  }, [engine])
 
   /** Drag from the catalogue: the item appears as soon as the pointer reaches the room. */
   const pick = (type: ItemType, start: React.PointerEvent) => {
@@ -297,6 +307,9 @@ export function App() {
         <div className="stage" ref={stage}>
           {failed && <p className="working">This browser can’t show 3D. Turn on hardware acceleration, or try another browser.</p>}
           <div className="turns">
+            <button disabled={!engine || (zoom === 1 && room.azimuth === HOME_VIEW.azimuth && room.elevation === HOME_VIEW.elevation)} aria-label="Home view" title="Home view" onClick={() => engine?.goHome()}><svg viewBox="0 0 24 24"><path d={mdiHome} /></svg></button>
+            <button disabled={!engine || zoom === 1} aria-label="Zoom out" title="Zoom out" onClick={() => engine?.zoomBy(1 / 1.5, undefined, true)}><svg viewBox="0 0 24 24"><path d={mdiMinus} /></svg></button>
+            <button disabled={!engine || zoom === ZOOM_MAX} aria-label="Zoom in" title="Zoom in" onClick={() => engine?.zoomBy(1.5, undefined, true)}><svg viewBox="0 0 24 24"><path d={mdiPlus} /></svg></button>
             {([[-1, 'left', mdiRotateLeft], [1, 'right', mdiRotateRight]] as const).map(([way, name, icon]) => (
               <button key={name} disabled={!engine} aria-label={`Turn the room ${name}`} title={`Turn the room ${name}`} onClick={() => engine?.turn(way)}><svg viewBox="0 0 24 24"><path d={icon} /></svg></button>
             ))}

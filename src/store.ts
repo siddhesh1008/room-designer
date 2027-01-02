@@ -5,6 +5,8 @@ const KEY = 'room-designer-v1'
 
 interface State extends Design {
   selected: string | null
+  /** Goes up each time another room is opened. */
+  opened: number
   entities: string[]
   past: Design[]
   future: Design[]
@@ -45,7 +47,7 @@ export const useStore = create<State>((set, get) => {
     set({ ...design, [from]: get()[from].slice(0, -1), [to]: [...get()[to], snap()], selected: null } as Partial<State>)
   }
   return {
-    ...restore(), selected: null, past: [], future: [],
+    ...restore(), selected: null, opened: 0, past: [], future: [],
     checkpoint: () => set((s) => ({ past: [...s.past.slice(-59), { room: s.room, items: s.items }], future: [] })),
     setRoom: (patch) => set((s) => {
       const room = { ...s.room, ...patch }
@@ -84,7 +86,7 @@ export const useStore = create<State>((set, get) => {
     select: (selected) => set({ selected }),
     setLights: (on) => set((s) => ({ items: s.items.map((i) => (CATALOG[i.type].emits && !CATALOG[i.type].heat ? { ...i, on } : i)) })),
     setEntities: (entities) => set({ entities }),
-    load: (design) => { get().checkpoint(); set({ ...design, selected: null }) },
+    load: (design) => { get().checkpoint(); set((s) => ({ ...design, selected: null, opened: s.opened + 1 })) },
     undo: () => step('past', 'future'),
     redo: () => step('future', 'past'),
   }

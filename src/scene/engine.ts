@@ -6,10 +6,14 @@ import { isWeather, SKIES, SKY_NAMES, type Sky } from '../weather'
 import { build, dispose, type Built } from './furniture'
 import { skyFor, useLive } from '../live'
 import { skyTexture } from './sky'
+import { closeUp, limitZoom, zoomAround, type Frame } from './zoom'
+
+/** The corner view that new rooms start with. */
+export const HOME_VIEW = { azimuth: 42, elevation: 32 }
 
 const WALL = 0.12, SLAB = 0.14, GRID = 0.05
 /** What stays of a wall that is out of the way, and how long it takes to go. */
-const EDGE = 0.1, FADE_MS = 260
+const EDGE = 0.1, FADE_MS = 260, ZOOM_MS = 240
 
 const MOODS: Record<Mood, { sky: string; ground: string; fill: number; sun: string; key: number; window: string }> = {
   day: { sky: '#ffffff', ground: '#cbb9a2', fill: 2.1, sun: '#fff1da', key: 2.3, window: '#cfe8fb' },
@@ -73,6 +77,18 @@ export class Engine {
   private lastDraw = 0
   private turnFrame = 0
   private turnGoal: number | undefined
+  private riseGoal: number | undefined
+  private zoomed = 1
+  /** The spot in the room that a close-up is centred on, so it stays in view while the room turns. */
+  private focus?: THREE.Vector3
+  private whole: Frame = { x: 0, y: 0, w: 1, h: 1 }
+  private near: Frame = this.whole
+  private glide?: { from: number; to: number; u: number; v: number; t: number }
+  private touching = new Map<number, { x: number; y: number }>()
+  private seenRoom = useStore.getState().opened
+  private seenItem: string | null = null
+  /** Called whenever the zoom has changed. */
+  onZoom?: (zoom: number) => void
   private nodes = new Map<string, Node>()
   private outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#7fe0d0', depthTest: false, transparent: true }))
   private outlineType = ''
@@ -83,7 +99,7 @@ export class Engine {
   private busy = false
   private queue: Promise<unknown> = Promise.resolve()
   private cleanup: (() => void)[] = []
-  private drag: { id: string; axis: number; grow: Size; start: number; x: number; y: number; dx: number; dy: number; saved: boolean } | { id: string; dx: number; dz: number; dy: number; height: number; saved: boolean; floor?: string } | { orbit: true; x: number; y: number; az: number; el: number; moved: boolean } | null = null
+  private drag: { fingers: true } | { pan: true; x: number; y: number } | { id: string; axis: number; grow: Size; start: number; x: number; y: number; dx: number; dy: number; saved: boolean } | { id: string; dx: number; dz: number; dy: number; height: number; saved: boolean; floor?: string } | { orbit: true; x: number; y: number; az: number; el: number; moved: boolean } | null = null
 
   constructor(private host: HTMLElement) {
     const { renderer, scene, sun } = this
@@ -111,11 +127,28 @@ export class Engine {
     }
     on(el, 'pointerdown', (e) => this.down(e))
     on(window, 'pointermove', (e) => this.moveTo(e))
-    on(window, 'pointerup', () => this.up())
-    on(window, 'pointercancel', () => this.up())
+    on(window, 'pointerup', (e) => this.up(e))
+    on(window, 'pointercancel', (e) => this.up(e))
+    on(el, 'contextmenu', (e) => e.preventDefault())
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      // A pinch on a trackpad arrives as small steps with Ctrl.
+      if (!this.drag) this.zoomBy(Math.exp(-THREE.MathUtils.clamp(e.deltaY * (e.deltaMode ? 16 : 1), -60, 60) * (e.ctrlKey ? 0.012 : 0.003)), this.local(e))
+    }
+    // Safari has its own events for a pinch on a trackpad.
+    let scale = 1
+    const pinch = (e: Event) => {
+      e.preventDefault()
+      const g = e as Event & { scale: number; clientX: number; clientY: number }, going = e.type === 'gesturechange'
+      if (going && !this.touching.size) this.zoomBy(g.scale / scale, this.local(g))
+      scale = going ? g.scale : 1
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    for (const type of ['gesturestart', 'gesturechange']) el.addEventListener(type, pinch)
     on(el, 'dblclick', (e) => {
       const item = this.hit(e)
       if (item && CATALOG[item.type].emits) useStore.getState().patch(item.id, { on: !item.on })
+      else this.zoomBy(2, this.local(e), true)
     })
     this.cleanup.push(() => resize.disconnect(), useStore.subscribe(() => this.sync()), useLive.subscribe(() => this.sync()))
     this.resize()
@@ -135,7 +168,8 @@ export class Engine {
   // --- scene ---------------------------------------------------------------
 
   private sync() {
-    const { room, items, selected } = useStore.getState()
+    const { room, items, selected, opened } = useStore.getState()
+    if (opened !== this.seenRoom) { this.seenRoom = opened; this.zoomed = 1; this.focus = this.glide = undefined; this.onZoom?.(1) }
     this.syncRoom(room)
     const alive = new Set(items.map((i) => i.id))
     for (const [id, node] of this.nodes) if (!alive.has(id)) { this.scene.remove(node.group); dispose(node.group); this.nodes.delete(id) }
@@ -172,6 +206,12 @@ export class Engine {
       this.outline.rotation.copy(node.group.rotation)
     }
     this.placeHandles()
+    if (selected !== this.seenItem) {
+      this.seenItem = selected
+      // Something added or picked from a list may be outside a close-up.
+      const at = node && !this.drag && this.zoomed > 1 && node.group.position.clone().project(this.camera)
+      if (at && Math.max(Math.abs(at.x), Math.abs(at.y)) > 0.95) this.showAll()
+    }
     this.invalidate()
   }
 
@@ -325,10 +365,65 @@ export class Engine {
       const view = this.host.clientWidth / Math.max(1, this.host.clientHeight)
       if (view > aspect) w = h * view; else h = w / view
     }
-    Object.assign(this.camera, { left: cx - w / 2, right: cx + w / 2, top: cy + h / 2, bottom: cy - h / 2 })
+    const all = { x: cx, y: cy, w, h }
+    // Pictures always show the whole room.
+    if (exportShape) this.show(all)
+    else {
+      this.whole = all
+      const at = this.focus?.clone().applyMatrix4(this.camera.matrixWorldInverse)
+      this.show(this.near = closeUp(all, this.zoomed, at?.x ?? cx, at?.y ?? cy))
+    }
+    return w / h
+  }
+
+  private show({ x, y, w, h }: Frame) {
+    Object.assign(this.camera, { left: x - w / 2, right: x + w / 2, top: y + h / 2, bottom: y - h / 2 })
     this.camera.updateProjectionMatrix()
     this.placeHandles()
-    return w / h
+  }
+
+  /** Zooms around a point of the picture, given in CSS pixels, or around its middle. */
+  zoomBy(factor: number, at?: { x: number; y: number }, smooth = false) {
+    const { clientWidth: w, clientHeight: h } = this.host, to = limitZoom((smooth && this.glide ? this.glide.to : this.zoomed) * factor)
+    if (this.busy || !w || !h || (to === this.zoomed && !this.glide)) return
+    const u = at ? at.x / w : 0.5, v = at ? at.y / h : 0.5
+    this.glide = smooth ? { from: this.zoomed, to, u, v, t: 0 } : undefined
+    if (!smooth) this.zoomTo(to, u, v)
+    this.invalidate()
+  }
+  private showAll() { this.zoomBy(0, undefined, true) }
+
+  /** Moves a close-up along with the pointer, in CSS pixels. */
+  pan(dx: number, dy: number) {
+    if (this.busy || this.zoomed === 1) return
+    this.glide = undefined
+    const { near } = this
+    this.centre({ ...near, x: near.x - (dx / this.host.clientWidth) * near.w, y: near.y + (dy / this.host.clientHeight) * near.h })
+    this.invalidate()
+  }
+
+  private zoomTo(zoom: number, u: number, v: number) {
+    const next = zoomAround(this.whole, this.near, zoom, u, v)
+    this.zoomed = zoom
+    this.centre(next)
+    this.onZoom?.(zoom)
+  }
+
+  /** Finds what is in the middle of the picture: something low in the room, or else the wall behind it. */
+  private centre({ x, y }: Frame) {
+    this.show(this.near = closeUp(this.whole, this.zoomed, x, y))
+    if (this.zoomed === 1) { this.focus = undefined; return }
+    const { room } = useStore.getState(), p = new THREE.Vector3(this.near.x, this.near.y, -25).applyMatrix4(this.camera.matrixWorld), d = this.camera.getWorldDirection(new THREE.Vector3())
+    const sides = ([[p.x, d.x, room.width], [p.z, d.z, room.depth]] as const).map(([at, by, size]) => [(-size / 2 - at) / by, (size / 2 - at) / by].sort((a, b) => a - b))
+    const enter = Math.max(sides[0][0], sides[1][0]), leave = Math.min(sides[0][1], sides[1][1])
+    this.focus = p.addScaledVector(d, enter <= leave ? Math.min(leave, Math.max(enter, (0.4 - p.y) / d.y)) : 0)
+  }
+
+  /** Back to the corner view that new rooms start with, showing the whole room. */
+  goHome() {
+    const { room } = useStore.getState()
+    this.showAll()
+    if (this.turnGoal !== undefined || room.azimuth !== HOME_VIEW.azimuth || room.elevation !== HOME_VIEW.elevation) this.turnTo(HOME_VIEW.azimuth, true, HOME_VIEW.elevation)
   }
 
   private resize() {
@@ -345,7 +440,13 @@ export class Engine {
   }
 
   private draw = (now: number) => {
-    const moving = this.settle(this.lastDraw ? Math.min(50, now - this.lastDraw) : 16)
+    const ms = this.lastDraw ? Math.min(50, now - this.lastDraw) : 16, { glide } = this
+    let moving = this.settle(ms)
+    if (glide) {
+      glide.t = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : Math.min(1, glide.t + ms / ZOOM_MS)
+      this.zoomTo(glide.t === 1 ? glide.to : glide.from * (glide.to / glide.from) ** (1 - (1 - glide.t) ** 3), glide.u, glide.v)
+      if (glide.t === 1) this.glide = undefined; else moving = true
+    }
     this.renderer.render(this.scene, this.camera)
     this.lastDraw = moving ? now : 0
     if (moving) this.frame = requestAnimationFrame(this.draw)
@@ -389,25 +490,37 @@ export class Engine {
   turn(quarters: number) { this.turnTo((this.turnGoal ?? useStore.getState().room.azimuth) + quarters * 90) }
 
   /** Turns the room smoothly to an angle in degrees. Records one undo step unless told not to. */
-  turnTo(goal: number, record = true) {
+  turnTo(goal: number, record = true, rise = this.riseGoal ?? useStore.getState().room.elevation) {
     const { room, checkpoint, setRoom } = useStore.getState()
     if (record && this.turnGoal === undefined) checkpoint()
     cancelAnimationFrame(this.turnFrame)
-    this.turnGoal = goal
+    this.turnGoal = goal; this.riseGoal = rise
     const from = goal - (wrapAngle(goal - room.azimuth + 180) - 180), start = performance.now()
     const time = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420
     const go = (now: number) => {
       const t = time ? THREE.MathUtils.clamp((now - start) / time, 0, 1) : 1
-      if (t === 1) this.turnGoal = undefined
-      setRoom({ azimuth: wrapAngle(t === 1 ? goal : from + (goal - from) * (1 - (1 - t) ** 3)) })
+      if (t === 1) this.turnGoal = this.riseGoal = undefined
+      const part = 1 - (1 - t) ** 3
+      setRoom({ azimuth: wrapAngle(t === 1 ? goal : from + (goal - from) * part), elevation: room.elevation + (rise - room.elevation) * part })
       if (t < 1) this.turnFrame = requestAnimationFrame(go)
     }
     this.turnFrame = requestAnimationFrame(go)
   }
 
-  private stopTurning() { cancelAnimationFrame(this.turnFrame); this.turnGoal = undefined }
+  private stopTurning() { cancelAnimationFrame(this.turnFrame); this.turnGoal = this.riseGoal = undefined }
 
   // --- pointer -------------------------------------------------------------
+
+  private local(e: { clientX: number; clientY: number }) {
+    const box = this.renderer.domElement.getBoundingClientRect()
+    return { x: e.clientX - box.left, y: e.clientY - box.top }
+  }
+
+  /** The middle between two fingers, and how far apart they are. */
+  private spread() {
+    const [a, b] = [...this.touching.values()]
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, far: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }
+  }
 
   private aim(e: { clientX: number; clientY: number }) {
     const r = this.renderer.domElement.getBoundingClientRect()
@@ -441,9 +554,18 @@ export class Engine {
   }
 
   private down(e: PointerEvent) {
-    if (e.button !== 0) return
+    if (e.isPrimary) this.touching.clear()
+    this.touching.set(e.pointerId, this.local(e))
+    if (!e.isPrimary) {
+      // From the second finger on it is a pinch, which neither turns the room nor moves furniture.
+      if (this.touching.size === 2) { this.drag = { fingers: true }; this.label.hidden = true }
+      return
+    }
+    const pans = e.button === 2 || (e.button === 0 && e.shiftKey)
+    if (e.button !== 0 && !pans) return
     this.stopTurning()
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    if (pans) { this.drag = { pan: true, x: e.clientX, y: e.clientY }; return }
     const grip = this.gripAt(e)
     if (grip) {
       this.drag = { id: grip.item.id, axis: grip.axis, grow: grip.grow, start: sizeOf(grip.item)[grip.axis], x: e.clientX, y: e.clientY, dx: grip.dx, dy: grip.dy, saved: false }
@@ -455,6 +577,8 @@ export class Engine {
       this.drag = { orbit: true, x: e.clientX, y: e.clientY, az: room.azimuth, el: room.elevation, moved: false }
       return
     }
+    // It was clicked, so it is in view already.
+    this.seenItem = item.id
     select(item.id)
     // Drag on the plane through the point that was grabbed, so the item stays under the pointer.
     // For things that can stand on a table, `height` is measured from their own foot.
@@ -471,6 +595,19 @@ export class Engine {
       if (e.target !== this.renderer.domElement) return
       const grip = this.gripAt(e)
       this.renderer.domElement.style.cursor = !grip ? (this.hit(e) ? 'grab' : 'default') : Math.abs(grip.dx) < 1 ? 'ns-resize' : grip.dx * grip.dy > 0 ? 'nwse-resize' : 'nesw-resize'
+      return
+    }
+    if ('fingers' in drag) {
+      if (!this.touching.has(e.pointerId)) return
+      const was = this.touching.size === 2 && this.spread()
+      this.touching.set(e.pointerId, this.local(e))
+      if (was) { const is = this.spread(); this.pan(is.x - was.x, is.y - was.y); this.zoomBy(is.far / was.far, is) }
+      return
+    }
+    if ('pan' in drag) {
+      this.pan(e.clientX - drag.x, e.clientY - drag.y)
+      drag.x = e.clientX; drag.y = e.clientY
+      this.renderer.domElement.style.cursor = 'move'
       return
     }
     if ('axis' in drag) {
@@ -529,7 +666,9 @@ export class Engine {
     }
   }
 
-  private up() {
+  private up(e: PointerEvent) {
+    this.touching.delete(e.pointerId)
+    if (this.drag && 'fingers' in this.drag && this.touching.size) return
     if (this.drag && 'orbit' in this.drag && !this.drag.moved) useStore.getState().select(null)
     this.drag = null
     this.label.hidden = true
